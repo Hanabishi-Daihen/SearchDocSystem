@@ -389,7 +389,7 @@ function buildFolders(docs) {
 // ---------- ลิงก์ไปยังแหล่งเอกสาร (ระบบไม่เขียนไฟล์ — ส่งผู้ใช้ไปเปิด/ดาวน์โหลดที่ต้นทาง) ----------
 function folderUrl(path) {
   const root = String(state.info.rootUrl || '').replace(/\/+$/, '');
-  if (state.info.sourceKind !== 'onedrive' || !root) return '';
+  if (state.info.sourceKind === 'gdrive' || !root) return '';
   const m = root.match(/^(https?:\/\/[^/]+)(\/(?:personal|sites|teams)\/[^/]+)(\/.*)?$/i);
   if (!m) return '';
   let serverPath = m[2] + (m[3] || '');

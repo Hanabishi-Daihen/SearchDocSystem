@@ -6,7 +6,8 @@
  *                        ลิงก์โฟลเดอร์ Google Drive หรือ ID ของโฟลเดอร์ — ไม่ต้องใช้ค่าอื่นเพิ่ม
  *                        ลิงก์แชร์ OneDrive, URL จาก browser (id=/personal/...) หรือ อีเมลเจ้าของ:/path
  *                        — ต้องใช้ TENANT_ID, CLIENT_ID, CLIENT_SECRET ด้วย (Graph.js)
- *   TENANT_ID, CLIENT_ID, CLIENT_SECRET   App ใน Microsoft Entra ID (เฉพาะ OneDrive)
+ *   FILE_LIST          (ไม่บังคับ) ไฟล์รายการ Excel/Google Sheet — ใช้แทน App ใน Entra ID (ListSource.js)
+ *   TENANT_ID, CLIENT_ID, CLIENT_SECRET   App ใน Microsoft Entra ID (เฉพาะ OneDrive แบบดึงเอง)
  *   SITE_PASSWORD      (ไม่บังคับ) รหัสเข้าหน้าเว็บค้นหา — เว้นว่าง = ใครมีลิงก์เว็บก็ค้นได้
  *   SPREADSHEET_ID, DRIVE_ROOT_ID, TEXT_FOLDER_ID, INDEX_FOLDER_ID, TMP_FOLDER_ID,
  *   SOURCE_DRIVE_ID, SOURCE_ITEM_ID, SOURCE_NAME, SOURCE_WEB_URL, INDEX_MANIFEST, LAST_SYNC  — ระบบตั้งให้เอง

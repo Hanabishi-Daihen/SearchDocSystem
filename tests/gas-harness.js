@@ -194,6 +194,9 @@ function createGas({ source = 'src' } = {}) {
   const cache = new Map();
   const driveFiles = new Map();
   const converted = new Map(); // ไฟล์ Google ชั่วคราวที่แปลงแล้ว → ข้อความ
+  const listSheets = new Map(); // ไฟล์รายการ (xlsx / Google Sheet) ใน Drive: id → { name, mimeType, values }
+  const listCopies = new Map(); // xlsx ที่แปลงเป็น Google Sheet ชั่วคราว
+  const listSheetOf = (values) => ({ getSheets: () => [{ getDataRange: () => ({ getValues: () => values }) }] });
   const convertCalls = [];
   const fakeConvertedSheet = (text) => ({ getSheets: () => [{ getDataRange: () => ({ getDisplayValues: () =>
     text.split('\n').map((l) => l.split(',')) }) }] });
@@ -235,7 +238,9 @@ function createGas({ source = 'src' } = {}) {
   const ctx = {
     console: { log() {}, warn() {}, error: console.error },
     SpreadsheetApp: {
-      openById: (id) => (converted.has(id) ? fakeConvertedSheet(converted.get(id))
+      openById: (id) => (listCopies.has(id) ? listSheetOf(listCopies.get(id))
+        : listSheets.has(id) ? listSheetOf(listSheets.get(id).values)
+        : converted.has(id) ? fakeConvertedSheet(converted.get(id))
         : nativeText(id) !== null ? fakeConvertedSheet(nativeText(id)) : ss),
       getActiveSpreadsheet: () => ss,
     },
@@ -309,9 +314,17 @@ function createGas({ source = 'src' } = {}) {
         convertCalls.push({ mimeType: meta.mimeType, opts });
         return { id };
       },
-      remove: (id) => { converted.delete(id); },
+      remove: (id) => { converted.delete(id); listCopies.delete(id); },
       list: (opts) => gdrive.list(opts),
+      copy: (meta, id) => {
+        const src = listSheets.get(id);
+        if (!src) throw new Error('File not found: ' + id);
+        const nid = 'C' + (++idSeq);
+        listCopies.set(nid, src.values);
+        return { id: nid, name: meta.name, mimeType: meta.mimeType };
+      },
       get: (id) => {
+        if (listSheets.has(id)) { const l = listSheets.get(id); return { id, name: l.name, mimeType: l.mimeType }; }
         const it = gdrive.items.get(id);
         if (!it) throw new Error('File not found: ' + id);
         return gdrive.toJson(it);
@@ -335,7 +348,7 @@ function createGas({ source = 'src' } = {}) {
   }
   // ล้าง cache ค่าตั้งค่าระหว่างการเรียกแต่ละครั้ง (GAS จริงเริ่มใหม่ทุก execution)
   const run = (code) => vm.runInContext(`settingsCache_ = null; ${code}`, ctx);
-  return { ctx, ss, props, onedrive, gdrive, triggers, driveFiles, run, convertCalls, cache };
+  return { ctx, ss, props, onedrive, gdrive, triggers, driveFiles, run, convertCalls, cache, listSheets, listCopies };
 }
 
 module.exports = { createGas, FakeBlob };

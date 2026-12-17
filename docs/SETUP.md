@@ -57,13 +57,12 @@
 
 **🔎 SearchDocSystem → 2. ตั้งค่า**
 
-| ช่อง | ค่า |
-|---|---|
 | ช่อง | Google Drive | OneDrive |
 |---|---|---|
 | แหล่งเอกสาร | ลิงก์โฟลเดอร์ เช่น `https://drive.google.com/drive/folders/1AbC...` (เปิดโฟลเดอร์ใน Google Drive แล้วคัดลอก URL) | ลิงก์แชร์โฟลเดอร์, URL จากแถบที่อยู่ของ browser ตอนเปิดโฟลเดอร์ (มี `id=/personal/...`) หรือ `อีเมลเจ้าของ:/path` เช่น `supansa@daihen.co.th:/Order Spec Control` |
 | รหัสเข้าหน้าเว็บค้นหา | ไม่บังคับ — ถ้าใส่ ผู้ใช้ต้องพิมพ์รหัสนี้ก่อนค้นหา | ← เหมือนกัน |
-| Tenant ID / Client ID / Client secret | **เว้นว่าง** | จาก IT ([ข้อ 6](#6-ลงทะเบียน-app-ใน-microsoft-entra-id-เฉพาะ-onedrive)) |
+| ลิงก์ไฟล์รายการ | **เว้นว่าง** | เว้นว่าง — หรือถ้ายังไม่มี App จาก IT ใช้ไฟล์รายการ Excel แทน ([FILE_LIST_SETUP.md](FILE_LIST_SETUP.md)) |
+| Tenant ID / Client ID / Client secret | **เว้นว่าง** | จาก IT ([ข้อ 6](#6-ลงทะเบียน-app-ใน-microsoft-entra-id-เฉพาะ-onedrive)) — เว้นว่างถ้าใช้ไฟล์รายการ |
 
 - ช่องรหัสที่เว้นว่างจะใช้ค่าเดิม · พิมพ์ `-` เพื่อลบค่า
 - ค่าทั้งหมดเก็บใน Script Properties ไม่อยู่ในโค้ดหรือใน Sheet

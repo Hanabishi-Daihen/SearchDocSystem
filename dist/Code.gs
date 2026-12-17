@@ -12,7 +12,8 @@
  *                        ลิงก์โฟลเดอร์ Google Drive หรือ ID ของโฟลเดอร์ — ไม่ต้องใช้ค่าอื่นเพิ่ม
  *                        ลิงก์แชร์ OneDrive, URL จาก browser (id=/personal/...) หรือ อีเมลเจ้าของ:/path
  *                        — ต้องใช้ TENANT_ID, CLIENT_ID, CLIENT_SECRET ด้วย (Graph.js)
- *   TENANT_ID, CLIENT_ID, CLIENT_SECRET   App ใน Microsoft Entra ID (เฉพาะ OneDrive)
+ *   FILE_LIST          (ไม่บังคับ) ไฟล์รายการ Excel/Google Sheet — ใช้แทน App ใน Entra ID (ListSource.js)
+ *   TENANT_ID, CLIENT_ID, CLIENT_SECRET   App ใน Microsoft Entra ID (เฉพาะ OneDrive แบบดึงเอง)
  *   SITE_PASSWORD      (ไม่บังคับ) รหัสเข้าหน้าเว็บค้นหา — เว้นว่าง = ใครมีลิงก์เว็บก็ค้นได้
  *   SPREADSHEET_ID, DRIVE_ROOT_ID, TEXT_FOLDER_ID, INDEX_FOLDER_ID, TMP_FOLDER_ID,
  *   SOURCE_DRIVE_ID, SOURCE_ITEM_ID, SOURCE_NAME, SOURCE_WEB_URL, INDEX_MANIFEST, LAST_SYNC  — ระบบตั้งให้เอง
@@ -226,6 +227,8 @@ function appendRows_(sheet, rows, keep) {
  *   Google Drive : ลิงก์โฟลเดอร์ https://drive.google.com/drive/folders/<ID> หรือ ID ของโฟลเดอร์
  *                  อ่านด้วยสิทธิ์ของบัญชีที่ติดตั้ง Script ไม่ต้องใช้ App จาก IT
  *   OneDrive     : ลิงก์แชร์ OneDrive, URL จาก browser หรือ อีเมล:/path — ต้องมี App ใน Entra ID (Graph.js)
+ *   ไฟล์รายการ   : SOURCE = ลิงก์โฟลเดอร์ OneDrive + FILE_LIST = ไฟล์ Excel/Google Sheet ใน Google Drive ที่มีรายการไฟล์
+ *                  (สร้างด้วย Excel Power Query) — ไม่ต้องใช้ App จาก IT, ค้นได้จากชื่อไฟล์และโฟลเดอร์ (ListSource.js)
  *
  * ทุกแบบคืนรายการไฟล์ในรูปแบบเดียวกัน:
  *   { id, name, ext, path, size, modified, modifiedBy, webUrl, changeKey }
@@ -240,7 +243,8 @@ const GDRIVE_FIELDS = 'nextPageToken, files(id, name, mimeType, size, modifiedTi
 
 function getSourceKind_() {
   const input = (props_().getProperty('SOURCE') || '').trim();
-  return parseDriveFolderId_(input) ? 'gdrive' : 'onedrive';
+  if (parseDriveFolderId_(input)) return 'gdrive';
+  return (props_().getProperty('FILE_LIST') || '').trim() ? 'list' : 'onedrive';
 }
 
 /** ID ของโฟลเดอร์ Google Drive จากลิงก์หรือ ID ตรง ๆ — ไม่ใช่ Google Drive คืน '' */
@@ -256,10 +260,16 @@ function sourceLabel_(kind) {
   return kind === 'gdrive' ? 'Google Drive' : 'OneDrive';
 }
 
+/** แหล่งเอกสารนี้แตกเนื้อหาไฟล์ได้ไหม (ไฟล์รายการมีแค่ชื่อ/โฟลเดอร์ ระบบดาวน์โหลดไฟล์ไม่ได้) */
+function sourceCanExtract_() {
+  return getSourceKind_() !== 'list';
+}
+
 /** ข้อมูลโฟลเดอร์ต้นทาง { kind, name } — ตรวจว่าเปิดได้ */
 function describeSource_() {
   const kind = getSourceKind_();
   if (kind === 'onedrive') return { kind, name: getSource_().name };
+  if (kind === 'list') return describeListSource_();
   const id = parseDriveFolderId_(props_().getProperty('SOURCE'));
   let folder;
   try {
@@ -273,7 +283,9 @@ function describeSource_() {
 }
 
 function listSource_() {
-  return getSourceKind_() === 'gdrive' ? listDriveFolder_() : listOneDrive_();
+  const kind = getSourceKind_();
+  if (kind === 'gdrive') return listDriveFolder_();
+  return kind === 'list' ? listFromFileList_() : listOneDrive_();
 }
 
 /** แตกข้อความของไฟล์ในแหล่งเอกสาร */
@@ -361,6 +373,172 @@ function listOneDrive_() {
 
 function extOf_(name) {
   return (String(name).match(/\.([A-Za-z0-9]{1,6})$/) || ['', ''])[1].toLowerCase();
+}
+
+// ==================== ListSource.js ====================
+
+/**
+ * แหล่งเอกสารแบบ "ไฟล์รายการ" — ใช้เมื่อยังไม่มี App ใน Entra ID และรัน script บนเครื่องไม่ได้
+ *
+ *   SOURCE     ลิงก์โฟลเดอร์ OneDrive จากแถบที่อยู่ของ browser (มี id=/personal/.../Documents/โฟลเดอร์)
+ *              ใช้สร้างลิงก์เปิดดู/ดาวน์โหลด เท่านั้น — ระบบไม่เรียก OneDrive
+ *   FILE_LIST  ลิงก์ไฟล์ Excel (.xlsx) หรือ Google Sheet ใน Google Drive ที่มีรายการไฟล์
+ *              สร้างด้วย Excel → Data → Get Data → From SharePoint Folder (หรือ From Folder) — ดู docs/FILE_LIST_SETUP.md
+ *
+ * คอลัมน์ที่อ่าน (ชื่อตาม Power Query): Name, Folder Path, Date modified, Extension (ไม่บังคับ), Size (ไม่บังคับ)
+ * Folder Path เป็นได้ทั้ง URL ของ SharePoint หรือ path บนเครื่อง (C:\Users\...\OneDrive - ...\Public\3 CONTROL DRAWINGS\...)
+ */
+
+const LIST_COLUMNS = {
+  name: ['name', 'ชื่อ'],
+  folder: ['folder path', 'folderpath', 'path'],
+  modified: ['date modified', 'modified', 'datemodified'],
+  ext: ['extension'],
+  size: ['size', 'attributes.size', 'length'],
+};
+
+/** ลิงก์โฟลเดอร์ OneDrive → { webUrl, serverPath, name } โดยไม่เรียก API */
+function oneDriveFolderFromUrl_(input) {
+  const s = String(input || '').trim();
+  const host = (s.match(/^https?:\/\/([^/?#]+)/i) || [])[1];
+  const idParam = s.match(/[?&]id=([^&#]+)/);
+  let serverPath = '';
+  if (host && idParam) {
+    try { serverPath = decodeURIComponent(idParam[1].replace(/\+/g, ' ')); } catch (e) { serverPath = ''; }
+  } else if (host && /\/(personal|sites|teams)\//i.test(s) && !/\/:[a-z]:\//i.test(s)) {
+    try { serverPath = decodeURIComponent(s.replace(/^https?:\/\/[^/]+/i, '').replace(/[?#].*$/, '')); } catch (e) { serverPath = ''; }
+  }
+  serverPath = serverPath.replace(/\/+$/, '');
+  if (!host || serverPath.charAt(0) !== '/') {
+    throw new Error('ใช้ลิงก์โฟลเดอร์ OneDrive ที่มี id=/personal/... (คัดลอกจากแถบที่อยู่ของ browser ตอนเปิดโฟลเดอร์ หรือลิงก์ /:f:/r/...onedrive.aspx?id=...) ' +
+      'ลิงก์แชร์แบบสั้น /:f:/g/... ใช้กับไฟล์รายการไม่ได้');
+  }
+  const segs = serverPath.split('/').filter(Boolean);
+  return {
+    webUrl: `https://${host}/` + segs.map(encodeURIComponent).join('/'),
+    serverPath,
+    name: segs[segs.length - 1] || '',
+  };
+}
+
+/** ID ของไฟล์ใน Google Drive จากลิงก์ Google Sheet / ลิงก์ไฟล์ / ID ตรง ๆ */
+function parseDriveFileId_(input) {
+  const s = String(input || '').trim();
+  const m = s.match(/\/(?:spreadsheets\/d|file\/d)\/([-\w]{10,})/) || s.match(/[?&]id=([-\w]{10,})/) || s.match(/^([-\w]{20,})$/);
+  return m ? m[1] : '';
+}
+
+function describeListSource_() {
+  const root = oneDriveFolderFromUrl_(props_().getProperty('SOURCE'));
+  const file = getListFileMeta_();
+  return { kind: 'list', name: root.name, listName: file.name };
+}
+
+function getListFileMeta_() {
+  const id = parseDriveFileId_(props_().getProperty('FILE_LIST'));
+  if (!id) throw new Error('ลิงก์ไฟล์รายการไม่ถูกต้อง — ใส่ลิงก์ Google Sheet หรือไฟล์ .xlsx ใน Google Drive');
+  try {
+    return Drive.Files.get(id, { fields: 'id, name, mimeType, modifiedTime', supportsAllDrives: true });
+  } catch (err) {
+    throw new Error(`เปิดไฟล์รายการใน Google Drive ไม่ได้ — ตรวจว่าบัญชีที่ติดตั้ง Script เปิดไฟล์นี้ได้ (${err.message})`);
+  }
+}
+
+/** อ่านทุกแถวของ sheet แรกที่มีคอลัมน์ Name + Folder Path (xlsx แปลงเป็น Google Sheet ชั่วคราวก่อน) */
+function readListRows_() {
+  const meta = getListFileMeta_();
+  let tmpId = '';
+  let ss;
+  if (meta.mimeType === 'application/vnd.google-apps.spreadsheet') {
+    ss = SpreadsheetApp.openById(meta.id);
+  } else {
+    const copy = Drive.Files.copy({ name: '_tmp_file_list', mimeType: 'application/vnd.google-apps.spreadsheet',
+      parents: [props_().getProperty('TMP_FOLDER_ID')].filter(Boolean) }, meta.id, { supportsAllDrives: true });
+    tmpId = copy.id;
+    ss = SpreadsheetApp.openById(tmpId);
+  }
+  try {
+    for (const sheet of ss.getSheets()) {
+      const values = sheet.getDataRange().getValues();
+      for (let h = 0; h < Math.min(values.length, 5); h++) {
+        const col = listColumns_(values[h]);
+        if (col.name >= 0 && col.folder >= 0) return { col, rows: values.slice(h + 1), fileName: meta.name };
+      }
+    }
+  } finally {
+    if (tmpId) { try { Drive.Files.remove(tmpId); } catch (e) { /* ลบไม่ได้ไม่เป็นไร อยู่ในโฟลเดอร์ tmp */ } }
+  }
+  throw new Error(`ไฟล์ "${meta.name}" ไม่มีคอลัมน์ Name และ Folder Path — สร้างไฟล์ตาม docs/FILE_LIST_SETUP.md`);
+}
+
+function listColumns_(header) {
+  const norm = header.map((h) => String(h || '').trim().toLowerCase());
+  const out = {};
+  Object.keys(LIST_COLUMNS).forEach((k) => { out[k] = norm.findIndex((h) => LIST_COLUMNS[k].includes(h)); });
+  return out;
+}
+
+/** path ของโฟลเดอร์ (URL หรือ path บนเครื่อง) → path ย่อยใต้โฟลเดอร์ต้นทาง หรือ null ถ้าอยู่นอกโฟลเดอร์ */
+function relativeListPath_(folderPath, root) {
+  let p = String(folderPath || '').trim().replace(/\\/g, '/');
+  if (/^https?:\/\//i.test(p)) {
+    p = p.replace(/^https?:\/\/[^/]+/i, '');
+    try { p = decodeURIComponent(p); } catch (e) { /* ใช้ค่าเดิม */ }
+  }
+  const segs = p.split('/').filter(Boolean);
+  const rootSegs = root.serverPath.split('/').filter(Boolean).map((s) => s.toLowerCase());
+  const lower = segs.map((s) => s.toLowerCase());
+  // 1) URL ของ SharePoint: ขึ้นต้นด้วย path ของโฟลเดอร์ต้นทาง
+  if (rootSegs.length && rootSegs.every((s, i) => lower[i] === s)) return segs.slice(rootSegs.length).join('/');
+  // 2) path บนเครื่อง (OneDrive sync): หาชื่อโฟลเดอร์ต้นทาง ตามด้วย path ย่อย
+  const name = root.name.toLowerCase();
+  const at = lower.indexOf(name);
+  return at >= 0 ? segs.slice(at + 1).join('/') : null;
+}
+
+/** id คงที่ของไฟล์จาก path (2 × FNV-1a 32 บิต) — ไฟล์รายการไม่มี id ของ OneDrive */
+function listFileId_(key) {
+  let a = 0x811c9dc5, b = 0x01000193 ^ key.length;
+  for (let i = 0; i < key.length; i++) {
+    const c = key.charCodeAt(i);
+    a = Math.imul(a ^ c, 0x01000193) >>> 0;
+    b = Math.imul(b ^ c, 0x5bd1e995) >>> 0;
+  }
+  return 'L' + a.toString(16).padStart(8, '0') + b.toString(16).padStart(8, '0');
+}
+
+function listFromFileList_() {
+  const root = oneDriveFolderFromUrl_(props_().getProperty('SOURCE'));
+  props_().setProperty('SOURCE_NAME', root.name);
+  props_().setProperty('SOURCE_WEB_URL', root.webUrl);
+  const { col, rows } = readListRows_();
+  const seen = new Set();
+  const out = [];
+  rows.forEach((r) => {
+    const name = String(r[col.name] || '').trim();
+    if (!name) return;
+    const rel = relativeListPath_(r[col.folder], root);
+    if (rel === null) return; // อยู่นอกโฟลเดอร์ต้นทาง
+    const key = (rel ? rel + '/' : '') + name;
+    if (seen.has(key.toLowerCase())) return;
+    seen.add(key.toLowerCase());
+    const m = col.modified >= 0 ? r[col.modified] : '';
+    const modified = m instanceof Date ? m.toISOString() : (m && !isNaN(Date.parse(m)) ? new Date(m).toISOString() : '');
+    const size = col.size >= 0 ? Number(r[col.size]) || 0 : 0;
+    out.push({
+      id: listFileId_(key.toLowerCase()),
+      name,
+      ext: extOf_(name),
+      path: rel,
+      size,
+      modified,
+      modifiedBy: '',
+      webUrl: root.webUrl + '/' + key.split('/').map(encodeURIComponent).join('/'),
+      changeKey: `${modified}|${size}`,
+      nameOnly: true,
+    });
+  });
+  return out;
 }
 
 // ==================== Graph.js ====================
@@ -709,7 +887,7 @@ function applyListing_(files, listing) {
 
   listing.forEach((entry) => {
     seen.add(entry.id);
-    const extractable = settings.fileExtensions.includes(entry.ext) && entry.size <= settings.maxFileBytes;
+    const extractable = !entry.nameOnly && settings.fileExtensions.includes(entry.ext) && entry.size <= settings.maxFileBytes;
     const meta = {
       name: entry.name,
       ext: entry.ext,
@@ -731,10 +909,12 @@ function applyListing_(files, listing) {
     }
     if (row.name !== meta.name || row.path !== meta.path || row.web_url !== meta.web_url) result.moved++;
     const contentChanged = row.indexed_key !== changeKey;
+    const metaChanged = row.change_key !== changeKey; // วันที่/ขนาดเปลี่ยน — ไฟล์ที่ค้นได้จากชื่ออย่างเดียวก็ต้องสร้าง index ใหม่
     const wasDeleted = row.status === STATUS.DELETED;
     files.update(row, meta);
     if (!extractable) {
       if (row.status !== STATUS.NAME_ONLY) files.update(row, { status: STATUS.NAME_ONLY });
+      if (metaChanged || wasDeleted) result.changed++;
     } else if (contentChanged && row.status !== STATUS.QUEUED) {
       // เนื้อหาเปลี่ยน / ไฟล์กลับมา / เพิ่งรองรับชนิดไฟล์นี้ → แตกข้อความใหม่
       // (ไฟล์ที่ล้มเหลวครบแล้วมี indexed_key = key ตอนล้มเหลว จึงไม่วนลองใหม่จนกว่าไฟล์จะถูกแก้)
@@ -921,7 +1101,7 @@ function getAppInfo() {
     sourceKind: kind,
     sourceName: props_().getProperty('SOURCE_NAME') || '',
     // ลิงก์โฟลเดอร์ต้นทางใน OneDrive — หน้าเว็บใช้สร้างลิงก์เปิดดู/ดาวน์โหลด/ไปที่โฟลเดอร์ (ระบบอ่านอย่างเดียว)
-    rootUrl: kind === 'onedrive' ? props_().getProperty('SOURCE_WEB_URL') || '' : '',
+    rootUrl: kind !== 'gdrive' ? props_().getProperty('SOURCE_WEB_URL') || '' : '',
     needCode: !!props_().getProperty('SITE_PASSWORD'),
     indexVersion: manifest.version || '',
     count: manifest.count || 0,
@@ -1071,6 +1251,7 @@ function menuOpenWebApp() {
 
 const CONFIG_FIELDS = [
   { key: 'SOURCE', label: 'แหล่งเอกสาร: ลิงก์โฟลเดอร์ Google Drive (หรือลิงก์ OneDrive)', secret: false },
+  { key: 'FILE_LIST', label: 'OneDrive แบบไม่มี App จาก IT — ลิงก์ไฟล์รายการ (Excel / Google Sheet ใน Google Drive)', secret: false },
   { key: 'SITE_PASSWORD', label: 'รหัสเข้าหน้าเว็บค้นหา (ไม่บังคับ)', secret: true },
   { key: 'TENANT_ID', label: 'OneDrive เท่านั้น — Directory (tenant) ID', secret: false },
   { key: 'CLIENT_ID', label: 'OneDrive เท่านั้น — Application (client) ID', secret: false },
@@ -1099,7 +1280,8 @@ function menuSettings() {
         button { height: 36px; padding: 0 18px; border: 0; border-radius: 8px; background: #cc785c; color: #fff; font-size: 14px; cursor: pointer; }
         #msg { margin-left: 10px; font-size: 13px; }
       </style>
-      <p>ใช้โฟลเดอร์ Google Drive ไม่ต้องกรอก 3 ช่องล่าง · ช่องรหัสที่เว้นว่างจะใช้ค่าเดิม · พิมพ์ - เพื่อลบค่า</p>
+      <p>Google Drive: กรอกแค่ช่องแรก · OneDrive + ไฟล์รายการ: กรอกช่องแรก (ลิงก์โฟลเดอร์ OneDrive) และช่องที่ 2 ไม่ต้องกรอก 3 ช่องล่าง ·
+        ช่องรหัสที่เว้นว่างจะใช้ค่าเดิม · พิมพ์ - เพื่อลบค่า</p>
       <form id="f">${fields}<button type="submit">บันทึก</button><span id="msg"></span></form>
       <script>
         document.getElementById('f').onsubmit = (e) => {
@@ -1111,7 +1293,7 @@ function menuSettings() {
             .withFailureHandler((err) => { document.getElementById('msg').textContent = err.message; })
             .saveSettingsFromDialog(data);
         };
-      </script>`).setWidth(440).setHeight(470);
+      </script>`).setWidth(440).setHeight(560);
     SpreadsheetApp.getUi().showModalDialog(html, 'ตั้งค่า SearchDocSystem');
     return '';
   });
@@ -1214,17 +1396,23 @@ function testConnection() {
     lines.push('✅ ขอ token จาก Microsoft Entra ID สำเร็จ');
   }
   const source = describeSource_();
-  lines.push(`✅ เปิดโฟลเดอร์ ${sourceLabel_(kind)} ได้: "${source.name}"`);
+  if (kind === 'list') lines.push(`✅ อ่านไฟล์รายการ "${source.listName}" ได้ · โฟลเดอร์ OneDrive: "${source.name}"`);
+  else lines.push(`✅ เปิดโฟลเดอร์ ${sourceLabel_(kind)} ได้: "${source.name}"`);
   const items = listSource_();
   const exts = getSettings_().fileExtensions;
-  const supported = items.filter((f) => exts.includes(f.ext)).length;
-  lines.push(`พบ ${items.length} ไฟล์ (อ่านเนื้อหาได้ ${supported} ไฟล์)${items.length > 15 ? ' — แสดง 15 ไฟล์แรก' : ''}:`, '');
+  const supported = items.filter((f) => !f.nameOnly && exts.includes(f.ext)).length;
+  if (kind === 'list' && !items.length) {
+    lines.push('⚠️ ไม่พบไฟล์ใต้โฟลเดอร์นี้ในไฟล์รายการ — ตรวจว่าคอลัมน์ Folder Path มีชื่อโฟลเดอร์ "' + source.name + '"');
+  }
+  lines.push(`พบ ${items.length} ไฟล์ (${kind === 'list' ? 'ค้นจากชื่อไฟล์และโฟลเดอร์' : `อ่านเนื้อหาได้ ${supported} ไฟล์`})` +
+    `${items.length > 15 ? ' — แสดง 15 ไฟล์แรก' : ''}:`, '');
   items.slice(0, 15).forEach((f) => lines.push(`• ${f.path ? f.path + '/' : ''}${f.name}`));
   return lines.join('\n');
 }
 
 function testExtract() {
   requireOwner_();
+  if (!sourceCanExtract_()) throw new Error('แหล่งเอกสารแบบไฟล์รายการค้นได้จากชื่อไฟล์และโฟลเดอร์เท่านั้น ไม่มีการแตกข้อความ');
   const exts = getSettings_().fileExtensions;
   const files = listSource_().filter((f) => exts.includes(f.ext));
   const file = files.find((f) => f.ext === 'pdf') || files[0];

@@ -19,7 +19,7 @@ function getAppInfo() {
     sourceKind: kind,
     sourceName: props_().getProperty('SOURCE_NAME') || '',
     // ลิงก์โฟลเดอร์ต้นทางใน OneDrive — หน้าเว็บใช้สร้างลิงก์เปิดดู/ดาวน์โหลด/ไปที่โฟลเดอร์ (ระบบอ่านอย่างเดียว)
-    rootUrl: kind === 'onedrive' ? props_().getProperty('SOURCE_WEB_URL') || '' : '',
+    rootUrl: kind !== 'gdrive' ? props_().getProperty('SOURCE_WEB_URL') || '' : '',
     needCode: !!props_().getProperty('SITE_PASSWORD'),
     indexVersion: manifest.version || '',
     count: manifest.count || 0,

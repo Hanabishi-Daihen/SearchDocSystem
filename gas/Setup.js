@@ -80,17 +80,23 @@ function testConnection() {
     lines.push('✅ ขอ token จาก Microsoft Entra ID สำเร็จ');
   }
   const source = describeSource_();
-  lines.push(`✅ เปิดโฟลเดอร์ ${sourceLabel_(kind)} ได้: "${source.name}"`);
+  if (kind === 'list') lines.push(`✅ อ่านไฟล์รายการ "${source.listName}" ได้ · โฟลเดอร์ OneDrive: "${source.name}"`);
+  else lines.push(`✅ เปิดโฟลเดอร์ ${sourceLabel_(kind)} ได้: "${source.name}"`);
   const items = listSource_();
   const exts = getSettings_().fileExtensions;
-  const supported = items.filter((f) => exts.includes(f.ext)).length;
-  lines.push(`พบ ${items.length} ไฟล์ (อ่านเนื้อหาได้ ${supported} ไฟล์)${items.length > 15 ? ' — แสดง 15 ไฟล์แรก' : ''}:`, '');
+  const supported = items.filter((f) => !f.nameOnly && exts.includes(f.ext)).length;
+  if (kind === 'list' && !items.length) {
+    lines.push('⚠️ ไม่พบไฟล์ใต้โฟลเดอร์นี้ในไฟล์รายการ — ตรวจว่าคอลัมน์ Folder Path มีชื่อโฟลเดอร์ "' + source.name + '"');
+  }
+  lines.push(`พบ ${items.length} ไฟล์ (${kind === 'list' ? 'ค้นจากชื่อไฟล์และโฟลเดอร์' : `อ่านเนื้อหาได้ ${supported} ไฟล์`})` +
+    `${items.length > 15 ? ' — แสดง 15 ไฟล์แรก' : ''}:`, '');
   items.slice(0, 15).forEach((f) => lines.push(`• ${f.path ? f.path + '/' : ''}${f.name}`));
   return lines.join('\n');
 }
 
 function testExtract() {
   requireOwner_();
+  if (!sourceCanExtract_()) throw new Error('แหล่งเอกสารแบบไฟล์รายการค้นได้จากชื่อไฟล์และโฟลเดอร์เท่านั้น ไม่มีการแตกข้อความ');
   const exts = getSettings_().fileExtensions;
   const files = listSource_().filter((f) => exts.includes(f.ext));
   const file = files.find((f) => f.ext === 'pdf') || files[0];

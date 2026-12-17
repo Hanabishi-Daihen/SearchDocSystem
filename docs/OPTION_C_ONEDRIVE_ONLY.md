@@ -76,12 +76,5 @@
 
 ## 4. ถ้าทาง C ไม่พอ แต่ยังขอ IT ไม่ได้ และรัน CMD / PowerShell ไม่ได้
 
-ใช้ **Excel (Power Query)** ดึงรายการไฟล์แทน script — ทำผ่านเมนูของ Excel ทั้งหมด ใช้บัญชีบริษัทของตัวเอง ไม่ต้องใช้ Tenant ID / Client ID / Secret:
-
-1. Excel บนเครื่อง → **Data → Get Data → From File → From SharePoint Folder**
-   → ใส่ `https://daihenelectric-my.sharepoint.com/personal/premwit_daihen_co_th` → login แบบ Organizational account
-2. **Transform Data** → กรอง `Folder Path` ที่มี `/Public/3 CONTROL DRAWINGS/` → เก็บคอลัมน์ Name, Extension, Date modified, Folder Path → **Close & Load**
-3. บันทึกไฟล์ Excel แล้วอัปโหลดขึ้นโฟลเดอร์ Google Drive ของระบบ → GAS อ่านรายการไฟล์จากไฟล์นี้ → หน้าเว็บค้นหาเดิมใช้ได้ทั้งหมด
-4. อัปเดตข้อมูล: เปิดไฟล์ → **Data → Refresh All** → บันทึก/อัปโหลดใหม่ (เช่น สัปดาห์ละครั้ง หรือเมื่อมีแบบใหม่)
-
-ข้อจำกัด: อัปเดตด้วยมือ · ค้นได้จากชื่อไฟล์และโฟลเดอร์ (ไม่ค้นเนื้อหาในไฟล์) · ส่วน GAS ที่อ่านไฟล์ Excel นี้ยังไม่ได้ทำ — ทำเพิ่มได้เมื่อตัดสินใจใช้ทางนี้
+ใช้หน้าเว็บค้นหาของระบบนี้ได้ โดยให้ **Excel (Power Query)** สร้างไฟล์รายการแทน script — ทำผ่านเมนูของ Excel ทั้งหมด ใช้บัญชีบริษัทของตัวเอง ไม่ต้องใช้ Tenant ID / Client ID / Secret
+ขั้นตอนทั้งหมด: [FILE_LIST_SETUP.md](FILE_LIST_SETUP.md)

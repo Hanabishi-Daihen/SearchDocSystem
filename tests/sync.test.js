@@ -185,3 +185,12 @@ test('OneDrive: URL จาก browser ที่ไม่มี listurl และ
   assert.match(h.run('testConnection()'), /เปิดโฟลเดอร์ OneDrive ได้/);
   assert.match(h.onedrive.requests.join('\n'), /root:\/Order%20Spec%20Control\?/, 'ตัด Documents/ ออกแล้วลองใหม่');
 });
+
+test('OneDrive: ลิงก์ /:f:/r/…/onedrive.aspx?id=…&share=… ใช้ path จาก id ไม่ผ่าน /shares', () => {
+  const g = install();
+  g.props.set('SOURCE', 'https://daihenelectric-my.sharepoint.com/:f:/r/personal/supansa_daihen_co_th/_layouts/15/onedrive.aspx?id=%2Fpersonal%2Fsupansa%5Fdaihen%5Fco%5Fth%2FDocuments%2FOrder%20Spec%20Control&share=cgrcABC%2Dxyz');
+  assert.match(g.run('testConnection()'), /เปิดโฟลเดอร์ OneDrive ได้/);
+  const reqs = g.onedrive.requests.join('\n');
+  assert.match(reqs, /\/drives\/DRIVE\/root:\/Order%20Spec%20Control\?/);
+  assert.doesNotMatch(reqs, /\/shares\//);
+});

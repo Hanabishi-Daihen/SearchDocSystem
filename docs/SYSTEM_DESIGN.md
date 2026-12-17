@@ -248,7 +248,7 @@ Responsive: < 768px ตัวกรองเลื่อนแนวนอน, �
 | `getIndexChunk(token, version, n, plain)` | base64 ของ gzip JSON `[{id,n,e,p,s,m,b,u,t}]` (name, ext, path, size, modified, by, webUrl, text) |
 | `getText(token, fileId)` | ข้อความเต็มสำหรับแผงพรีวิว |
 | `logSearch(q, count)` | บันทึกสถิติคำค้น |
-| `getAppInfo()` / `login(code)` | สถานะ sync + ต้องใช้รหัสเข้าเว็บหรือไม่ / แลกรหัสเป็น token |
+| `getAppInfo()` / `login(code)` | สถานะ sync, ชื่อเว็บ (`site_title`), ชื่อ/ชนิดแหล่งเอกสาร, `rootUrl` (ลิงก์โฟลเดอร์ต้นทางใน OneDrive ใช้สร้างลิงก์เปิดดู/ดาวน์โหลด) + ต้องใช้รหัสเข้าเว็บหรือไม่ / แลกรหัสเป็น token |
 
 งานผู้ดูแล (ติดตั้ง, ตั้งค่า, sync, ทดสอบ) ทำผ่านเมนูใน Google Sheet และป้องกันไม่ให้เรียกจากหน้าเว็บด้วย `requireOwner_()`
 

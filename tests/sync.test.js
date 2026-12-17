@@ -194,3 +194,19 @@ test('OneDrive: ลิงก์ /:f:/r/…/onedrive.aspx?id=…&share=… ใช
   assert.match(reqs, /\/drives\/DRIVE\/root:\/Order%20Spec%20Control\?/);
   assert.doesNotMatch(reqs, /\/shares\//);
 });
+
+test('หน้าเว็บ: getAppInfo ส่งลิงก์โฟลเดอร์ต้นทางและชื่อเว็บ · โฟลเดอร์ที่ขึ้นต้นด้วย _ ไม่อยู่ใน index', () => {
+  const g = install();
+  g.onedrive.add({ id: 'HID', name: '_DocPortal', folder: true });
+  g.onedrive.add({ id: 'H1', name: 'portal config.pdf', parent: 'HID', content: 'ลับ' });
+  g.run('syncNow()');
+  const info = g.run('getAppInfo()');
+  assert.strictEqual(info.sourceKind, 'onedrive');
+  assert.strictEqual(info.rootUrl, 'https://onedrive/ROOT');
+  assert.strictEqual(info.title, 'SearchDocSystem');
+  assert.ok(info.sourceName);
+  const { docs } = indexDocs(g);
+  assert.ok(!docs.H1, 'ไฟล์ใน _DocPortal ต้องไม่อยู่ใน index');
+  assert.ok(docs.P1, 'ไฟล์ปกติยังอยู่');
+  assert.strictEqual(byId(g).H1.path, '_DocPortal', 'ยังเก็บในชีต Files ตามปกติ');
+});

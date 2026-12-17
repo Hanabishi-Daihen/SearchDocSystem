@@ -45,6 +45,7 @@ function describeSource_() {
     throw new Error(`เปิดโฟลเดอร์ Google Drive ไม่ได้ — ตรวจว่าบัญชีที่ติดตั้ง Script มีสิทธิ์ดูโฟลเดอร์นี้ (${err.message})`);
   }
   if (folder.mimeType !== 'application/vnd.google-apps.folder') throw new Error(`"${folder.name}" ไม่ใช่โฟลเดอร์`);
+  props_().setProperty('SOURCE_NAME', folder.name);
   return { kind, name: folder.name };
 }
 
@@ -67,6 +68,9 @@ function extractFromSource_(row) {
 function listDriveFolder_() {
   const rootId = parseDriveFolderId_(props_().getProperty('SOURCE'));
   const ownFolder = props_().getProperty('DRIVE_ROOT_ID'); // โฟลเดอร์ของระบบเอง ห้ามนำมา index
+  try { // ชื่อโฟลเดอร์ต้นทางสำหรับแสดงบนหน้าเว็บ
+    props_().setProperty('SOURCE_NAME', Drive.Files.get(rootId, { fields: 'name', supportsAllDrives: true }).name || '');
+  } catch (e) { /* ไม่สำคัญ — รายการไฟล์ด้านล่างจะแจ้ง error จริงถ้าเปิดโฟลเดอร์ไม่ได้ */ }
   const out = [];
   const queue = [{ id: rootId, path: '' }];
   let folders = 0;

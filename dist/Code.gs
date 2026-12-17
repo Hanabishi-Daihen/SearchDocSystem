@@ -15,7 +15,7 @@
  *   TENANT_ID, CLIENT_ID, CLIENT_SECRET   App ใน Microsoft Entra ID (เฉพาะ OneDrive)
  *   SITE_PASSWORD      (ไม่บังคับ) รหัสเข้าหน้าเว็บค้นหา — เว้นว่าง = ใครมีลิงก์เว็บก็ค้นได้
  *   SPREADSHEET_ID, DRIVE_ROOT_ID, TEXT_FOLDER_ID, INDEX_FOLDER_ID, TMP_FOLDER_ID,
- *   SOURCE_DRIVE_ID, SOURCE_ITEM_ID, INDEX_MANIFEST, LAST_SYNC  — ระบบตั้งให้เอง
+ *   SOURCE_DRIVE_ID, SOURCE_ITEM_ID, SOURCE_NAME, SOURCE_WEB_URL, INDEX_MANIFEST, LAST_SYNC  — ระบบตั้งให้เอง
  */
 
 const APP_NAME = 'SearchDocSystem';
@@ -37,6 +37,8 @@ const DEFAULT_SETTINGS = [
   ['ocr_language', 'th', 'ภาษาของ OCR สำหรับ PDF'],
   ['max_file_mb', '40', 'ไฟล์ใหญ่กว่านี้ (MB) ไม่แตกเนื้อหา ค้นได้จากชื่อเท่านั้น'],
   ['max_text_chars', '20000', 'จำนวนตัวอักษรของเนื้อหาต่อไฟล์ที่ใส่ใน search index'],
+  ['site_title', 'SearchDocSystem', 'ชื่อที่แสดงบนหน้าเว็บค้นหา เช่น Control Drawings'],
+  ['hidden_folder_prefix', '_', 'โฟลเดอร์ที่ชื่อขึ้นต้นด้วยตัวนี้ (เช่น _DocPortal) ไม่แสดงในหน้าเว็บ — เว้นว่าง = แสดงทุกโฟลเดอร์'],
 ];
 
 /** สถานะไฟล์ในตาราง Files */
@@ -78,6 +80,8 @@ function getSettings_() {
     ocrLanguage: raw.ocr_language || 'th',
     maxFileBytes: (Number(raw.max_file_mb) || 40) * 1024 * 1024,
     maxTextChars: Number(raw.max_text_chars) || 20000,
+    siteTitle: raw.site_title || APP_NAME,
+    hiddenFolderPrefix: raw.hidden_folder_prefix || '',
   };
   return settingsCache_;
 }
@@ -264,6 +268,7 @@ function describeSource_() {
     throw new Error(`เปิดโฟลเดอร์ Google Drive ไม่ได้ — ตรวจว่าบัญชีที่ติดตั้ง Script มีสิทธิ์ดูโฟลเดอร์นี้ (${err.message})`);
   }
   if (folder.mimeType !== 'application/vnd.google-apps.folder') throw new Error(`"${folder.name}" ไม่ใช่โฟลเดอร์`);
+  props_().setProperty('SOURCE_NAME', folder.name);
   return { kind, name: folder.name };
 }
 
@@ -286,6 +291,9 @@ function extractFromSource_(row) {
 function listDriveFolder_() {
   const rootId = parseDriveFolderId_(props_().getProperty('SOURCE'));
   const ownFolder = props_().getProperty('DRIVE_ROOT_ID'); // โฟลเดอร์ของระบบเอง ห้ามนำมา index
+  try { // ชื่อโฟลเดอร์ต้นทางสำหรับแสดงบนหน้าเว็บ
+    props_().setProperty('SOURCE_NAME', Drive.Files.get(rootId, { fields: 'name', supportsAllDrives: true }).name || '');
+  } catch (e) { /* ไม่สำคัญ — รายการไฟล์ด้านล่างจะแจ้ง error จริงถ้าเปิดโฟลเดอร์ไม่ได้ */ }
   const out = [];
   const queue = [{ id: rootId, path: '' }];
   let folders = 0;
@@ -466,7 +474,7 @@ function resolveSource_(input) {
     }
   }
   if (!item.folder) throw new Error(`"${item.name}" ไม่ใช่โฟลเดอร์`);
-  return { driveId: item.parentReference && item.parentReference.driveId, itemId: item.id, name: item.name };
+  return { driveId: item.parentReference && item.parentReference.driveId, itemId: item.id, name: item.name, webUrl: item.webUrl || '' };
 }
 
 /**
@@ -508,13 +516,16 @@ function encodePath_(path) {
 function getSource_() {
   const p = props_();
   const input = (p.getProperty('SOURCE') || '').trim();
-  if (p.getProperty('SOURCE_RESOLVED_FROM') === input && p.getProperty('SOURCE_ITEM_ID')) {
-    return { driveId: p.getProperty('SOURCE_DRIVE_ID'), itemId: p.getProperty('SOURCE_ITEM_ID'), name: p.getProperty('SOURCE_NAME') };
+  // SOURCE_WEB_URL เพิ่มทีหลัง — ค่าที่ resolve ไว้ก่อนหน้าไม่มี จึง resolve ใหม่หนึ่งครั้ง
+  if (p.getProperty('SOURCE_RESOLVED_FROM') === input && p.getProperty('SOURCE_ITEM_ID') && p.getProperty('SOURCE_WEB_URL') !== null) {
+    return { driveId: p.getProperty('SOURCE_DRIVE_ID'), itemId: p.getProperty('SOURCE_ITEM_ID'), name: p.getProperty('SOURCE_NAME'),
+      webUrl: p.getProperty('SOURCE_WEB_URL') };
   }
   const s = resolveSource_(input);
   p.setProperty('SOURCE_DRIVE_ID', s.driveId);
   p.setProperty('SOURCE_ITEM_ID', s.itemId);
   p.setProperty('SOURCE_NAME', s.name);
+  p.setProperty('SOURCE_WEB_URL', s.webUrl); // ใช้สร้างลิงก์เปิด/ดาวน์โหลดไฟล์ในหน้าเว็บ
   p.setProperty('SOURCE_RESOLVED_FROM', input);
   return s;
 }
@@ -811,7 +822,9 @@ function rebuildSearchIndex_(files) {
   const oldTexts = loadIndexTexts_(oldManifest);
   let reads = 0;
 
-  const docs = files.filter((f) => f.status !== STATUS.DELETED)
+  const hidden = getSettings_().hiddenFolderPrefix;
+  const isHidden = (path) => !!hidden && String(path || '').split('/').some((seg) => seg.indexOf(hidden) === 0);
+  const docs = files.filter((f) => f.status !== STATUS.DELETED && !isHidden(f.path))
     .sort((a, b) => b.modified_at.localeCompare(a.modified_at))
     .map((f) => {
       let text = '';
@@ -898,9 +911,17 @@ function getAppInfo() {
   const manifest = getIndexManifest_();
   let lastSync = {};
   try { lastSync = JSON.parse(props_().getProperty('LAST_SYNC') || '{}'); } catch (e) { /* ยังไม่เคย sync */ }
+  const kind = getSourceKind_();
+  let settings = { siteTitle: APP_NAME };
+  try { settings = getSettings_(); } catch (e) { /* ยังไม่ได้ติดตั้ง Sheet — ใช้ค่าเริ่มต้น */ }
   return {
     name: APP_NAME,
-    source: sourceLabel_(getSourceKind_()),
+    title: settings.siteTitle,
+    source: sourceLabel_(kind),
+    sourceKind: kind,
+    sourceName: props_().getProperty('SOURCE_NAME') || '',
+    // ลิงก์โฟลเดอร์ต้นทางใน OneDrive — หน้าเว็บใช้สร้างลิงก์เปิดดู/ดาวน์โหลด/ไปที่โฟลเดอร์ (ระบบอ่านอย่างเดียว)
+    rootUrl: kind === 'onedrive' ? props_().getProperty('SOURCE_WEB_URL') || '' : '',
     needCode: !!props_().getProperty('SITE_PASSWORD'),
     indexVersion: manifest.version || '',
     count: manifest.count || 0,

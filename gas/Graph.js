@@ -107,7 +107,7 @@ function resolveSource_(input) {
     }
   }
   if (!item.folder) throw new Error(`"${item.name}" ไม่ใช่โฟลเดอร์`);
-  return { driveId: item.parentReference && item.parentReference.driveId, itemId: item.id, name: item.name };
+  return { driveId: item.parentReference && item.parentReference.driveId, itemId: item.id, name: item.name, webUrl: item.webUrl || '' };
 }
 
 /**
@@ -149,13 +149,16 @@ function encodePath_(path) {
 function getSource_() {
   const p = props_();
   const input = (p.getProperty('SOURCE') || '').trim();
-  if (p.getProperty('SOURCE_RESOLVED_FROM') === input && p.getProperty('SOURCE_ITEM_ID')) {
-    return { driveId: p.getProperty('SOURCE_DRIVE_ID'), itemId: p.getProperty('SOURCE_ITEM_ID'), name: p.getProperty('SOURCE_NAME') };
+  // SOURCE_WEB_URL เพิ่มทีหลัง — ค่าที่ resolve ไว้ก่อนหน้าไม่มี จึง resolve ใหม่หนึ่งครั้ง
+  if (p.getProperty('SOURCE_RESOLVED_FROM') === input && p.getProperty('SOURCE_ITEM_ID') && p.getProperty('SOURCE_WEB_URL') !== null) {
+    return { driveId: p.getProperty('SOURCE_DRIVE_ID'), itemId: p.getProperty('SOURCE_ITEM_ID'), name: p.getProperty('SOURCE_NAME'),
+      webUrl: p.getProperty('SOURCE_WEB_URL') };
   }
   const s = resolveSource_(input);
   p.setProperty('SOURCE_DRIVE_ID', s.driveId);
   p.setProperty('SOURCE_ITEM_ID', s.itemId);
   p.setProperty('SOURCE_NAME', s.name);
+  p.setProperty('SOURCE_WEB_URL', s.webUrl); // ใช้สร้างลิงก์เปิด/ดาวน์โหลดไฟล์ในหน้าเว็บ
   p.setProperty('SOURCE_RESOLVED_FROM', input);
   return s;
 }

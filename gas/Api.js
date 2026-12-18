@@ -15,6 +15,7 @@ function getAppInfo() {
   return {
     name: APP_NAME,
     title: settings.siteTitle,
+    webAppUrl: webAppUrl_(),
     source: sourceLabel_(kind),
     sourceKind: kind,
     sourceName: props_().getProperty('SOURCE_NAME') || '',
@@ -85,4 +86,9 @@ function logSearch(token, query, results) {
   if (!q) return;
   const sheet = getSpreadsheet_().getSheetByName('SearchLog');
   if (sheet) appendRows_(sheet, [[nowIso_(), q, String(Number(results) || 0)]], 5000);
+}
+
+/** ลิงก์ของเว็บแอป (/exec) สำหรับปุ่ม "คัดลอกลิงก์" — ว่างถ้ายังไม่ได้ Deploy */
+function webAppUrl_() {
+  try { return ScriptApp.getService().getUrl() || ''; } catch (e) { return ''; }
 }

@@ -181,6 +181,102 @@
   .textbox mark { background: var(--primary); color: #fff; }
   .linklike { border: 0; background: none; color: var(--primary-active); font: 500 13px var(--sans); padding: 8px 0; }
 
+  /* โลโก้ + ปุ่มบนแถบบน */
+  .brand .logo { height: 26px; width: auto; border-radius: 3px; display: block; }
+  .brand .divider { width: 1px; height: 28px; background: var(--hairline); }
+  .hbtn { display: inline-flex; align-items: center; gap: 6px; height: 36px; padding: 0 12px; border-radius: 8px; border: 1px solid var(--hairline); background: #fff; color: var(--ink); font: 500 13px/1 var(--sans); position: relative; }
+  .hbtn:hover { border-color: var(--ink); }
+  .hbtn.primary { background: var(--primary-active); border-color: var(--primary-active); color: #fff; }
+  .hbtn.primary:hover { background: var(--primary-deep); }
+  .badge { position: absolute; top: -6px; right: -6px; min-width: 18px; height: 18px; border-radius: 9px; background: #0292d8; color: #fff; font: 600 11px/18px var(--sans); text-align: center; padding: 0 5px; }
+  body.embed .brand small, body.embed .ro { display: none; }
+
+  /* ตัวอย่างไฟล์ */
+  .pv { position: relative; border: 1px solid var(--hairline); border-radius: 10px; background: #f3f1ec; aspect-ratio: 4 / 3; display: flex; align-items: center; justify-content: center; overflow: hidden; margin: 4px 0 14px; cursor: zoom-in; width: 100%; padding: 0; }
+  .pv img { max-width: 100%; max-height: 100%; object-fit: contain; display: block; background: #fff; }
+  .pv .pv-wait { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: var(--muted); font-size: 13px; }
+  .pv.loaded .pv-wait { display: none; }
+  .pv .pv-fail { display: none; flex-direction: column; align-items: center; gap: 10px; padding: 16px; text-align: center; color: var(--muted); font-size: 13px; }
+  .pv.failed { cursor: default; }
+  .pv.failed img, .pv.failed .pv-wait { display: none; }
+  .pv.failed .pv-fail { display: flex; }
+  .pv .pv-hint { position: absolute; right: 8px; bottom: 8px; background: rgba(20,20,19,.72); color: #fff; font: 500 12px/1 var(--sans); padding: 6px 9px; border-radius: 6px; display: none; }
+  .pv.loaded .pv-hint { display: block; }
+  .pv iframe { width: 100%; height: 100%; border: 0; background: #fff; }
+
+  /* หน้าต่างลอย (ดูตัวอย่างเต็ม / ฟอร์มขอแบบ) */
+  .modal { position: fixed; inset: 0; z-index: 60; background: rgba(20,20,19,.55); display: flex; align-items: center; justify-content: center; padding: 16px; }
+  .lb { width: min(1200px, 100%); height: min(92vh, 100%); background: var(--surface-dark); color: var(--on-dark); border-radius: 14px; display: flex; flex-direction: column; overflow: hidden; }
+  .lb-top { display: flex; align-items: center; gap: 12px; padding: 12px 14px 12px 20px; border-bottom: 1px solid #2c2a26; }
+  .lb-name { flex: 1; min-width: 0; font: 500 15px/1.35 var(--sans); overflow-wrap: anywhere; }
+  .lb-name small { display: block; color: var(--on-dark-soft); font-size: 12px; font-weight: 400; }
+  .lb-acts { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+  .lb .btn-secondary { background: transparent; color: var(--on-dark); border-color: #3a3833; }
+  .lb .btn-secondary:hover { border-color: var(--on-dark); }
+  .lb .icon-btn { color: var(--on-dark-soft); }
+  .lb .icon-btn:hover { background: #2c2a26; color: #fff; }
+  .lb-stage { flex: 1; min-height: 0; display: flex; align-items: center; gap: 8px; padding: 12px; }
+  .lb-stage .pv { flex: 1; height: 100%; aspect-ratio: auto; margin: 0; background: #262420; border-color: #2c2a26; }
+  .lb-stage .pv.zoom { overflow: auto; align-items: flex-start; justify-content: flex-start; cursor: zoom-out; }
+  .lb-stage .pv.zoom img { max-width: none; max-height: none; width: 200%; }
+  .lb-nav { width: 44px; height: 44px; border-radius: 50%; border: 1px solid #3a3833; background: transparent; color: var(--on-dark); display: inline-flex; align-items: center; justify-content: center; flex: none; }
+  .lb-nav:disabled { opacity: .3; }
+  .lb-foot { padding: 8px 20px 12px; color: var(--on-dark-soft); font-size: 12px; }
+  .lb .pv-fail { color: var(--on-dark-soft); }
+
+  .dlg { width: min(640px, 100%); max-height: min(92vh, 100%); background: var(--canvas); border-radius: 14px; display: flex; flex-direction: column; overflow: hidden; box-shadow: 0 24px 60px rgba(0,0,0,.25); }
+  .dlg-head { display: flex; align-items: center; gap: 12px; padding: 16px 16px 0 24px; }
+  .dlg-head h2 { flex: 1; font: 400 24px/1.25 var(--serif); color: var(--ink); margin: 0; }
+  .dlg-tabs { display: flex; gap: 4px; padding: 12px 24px 0; border-bottom: 1px solid var(--hairline); }
+  .dlg-tabs button { border: 0; background: none; padding: 10px 12px; font: 500 14px var(--sans); color: var(--muted); border-bottom: 2px solid transparent; margin-bottom: -1px; }
+  .dlg-tabs button[aria-selected="true"] { color: var(--ink); border-bottom-color: var(--primary-active); }
+  .dlg-body { padding: 18px 24px 8px; overflow-y: auto; }
+  .dlg-foot { display: flex; align-items: center; gap: 10px; padding: 14px 24px 18px; border-top: 1px solid var(--hairline-soft); background: var(--canvas); }
+  .dlg-foot .note { flex: 1; font-size: 12px; color: var(--muted); }
+  .seg { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; background: var(--surface-card); padding: 4px; border-radius: 10px; margin-bottom: 18px; }
+  .seg label { display: flex; flex-direction: column; gap: 2px; padding: 10px 12px; border-radius: 8px; cursor: pointer; font: 500 14px/1.3 var(--sans); color: var(--muted); }
+  .seg label span { display: flex; flex-direction: column; gap: 2px; }
+  .seg label small { display: block; font-weight: 400; font-size: 12px; }
+  .seg input { position: absolute; opacity: 0; pointer-events: none; }
+  .seg label:has(input:checked) { background: #fff; color: var(--ink); box-shadow: 0 1px 3px rgba(0,0,0,.08); }
+  .seg label:has(input:focus-visible) { outline: 2px solid var(--primary); }
+  .fgrid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px 14px; }
+  .fgrid .full { grid-column: 1 / -1; }
+  .fld { display: flex; flex-direction: column; gap: 6px; font: 500 13px/1.3 var(--sans); color: var(--body); min-width: 0; }
+  .fld .req { color: var(--error); }
+  .fld .lh { display: block; }
+  .fld .hint { font-weight: 400; font-size: 12px; color: var(--muted); }
+  .fld input[type=text], .fld input[type=date], .fld textarea { height: 42px; border: 1px solid var(--hairline); border-radius: 8px; padding: 0 12px; font: 400 14px var(--sans); background: #fff; color: var(--ink); width: 100%; }
+  .fld textarea { height: 88px; padding: 10px 12px; resize: vertical; line-height: 1.5; }
+  .fld input:focus, .fld textarea:focus { outline: 0; border-color: var(--primary); box-shadow: 0 0 0 3px rgba(204,120,92,.18); }
+  .fld [aria-invalid="true"] { border-color: var(--error); }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+  .chips label { cursor: pointer; }
+  .chips input { position: absolute; opacity: 0; pointer-events: none; }
+  .chips span { display: inline-flex; align-items: center; min-height: 34px; padding: 0 12px; border: 1px solid var(--hairline); border-radius: 9999px; background: #fff; font: 500 13px var(--sans); color: var(--body); }
+  .chips input:checked + span { background: var(--ink); border-color: var(--ink); color: #fff; }
+  .chips input:focus-visible + span { outline: 2px solid var(--primary); outline-offset: 2px; }
+  .fsec { grid-column: 1 / -1; font: 600 13px/1.4 var(--sans); color: var(--muted); padding-top: 6px; border-top: 1px solid var(--hairline-soft); margin-top: 4px; }
+  .done { text-align: center; padding: 28px 8px 20px; }
+  .done .ok { width: 56px; height: 56px; border-radius: 50%; background: #e3f1ec; color: #24604f; display: inline-flex; align-items: center; justify-content: center; margin-bottom: 12px; }
+  .done h3 { font: 400 24px/1.3 var(--serif); color: var(--ink); margin: 0 0 6px; }
+  .done .rid { font: 500 15px var(--mono); color: var(--ink); background: var(--surface-card); padding: 4px 10px; border-radius: 6px; }
+  .reqlist { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+  .reqlist li { border: 1px solid var(--hairline); background: #fff; border-radius: 10px; padding: 12px 14px; display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 4px 12px; }
+  .reqlist .t { font: 500 14px/1.35 var(--sans); color: var(--ink); overflow-wrap: anywhere; }
+  .reqlist .m { font-size: 12px; color: var(--muted); }
+  .reqlist .reply { grid-column: 1 / -1; font-size: 13px; color: var(--body); background: var(--surface-soft); border-radius: 6px; padding: 8px 10px; white-space: pre-wrap; }
+  .st { align-self: start; font: 600 12px/1 var(--sans); padding: 6px 10px; border-radius: 9999px; white-space: nowrap; background: var(--surface-card); color: var(--ink); }
+  .st.s-progress { background: #fdf1dc; color: #7a4f06; } .st.s-done { background: #e3f1ec; color: #24604f; }
+  .st.s-none { background: #f9e3e3; color: #8a2b2b; }
+
+  /* ไม่พบ / ขอแบบ */
+  .ask { display: flex; align-items: center; gap: 16px; border: 1px dashed #c9bfb2; border-radius: 12px; padding: 16px 18px; background: #fff; margin: 16px 0; text-align: left; }
+  .ask .txt { flex: 1; min-width: 0; }
+  .ask .t { font: 500 15px/1.35 var(--sans); color: var(--ink); }
+  .ask .m { font-size: 13px; color: var(--muted); }
+  .near { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0 0 14px; font-size: 13px; color: var(--muted); }
+
   /* toast */
   .toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); background: var(--surface-dark); color: var(--on-dark); padding: 12px 16px; border-radius: 10px; font-size: 13px; max-width: min(640px, calc(100vw - 32px)); box-shadow: 0 8px 24px rgba(0,0,0,.2); z-index: 50; }
   .toast input { display: block; width: 100%; margin-top: 8px; font: 400 12px var(--mono); background: var(--surface-dark-soft); color: var(--on-dark); border: 1px solid #3a3833; border-radius: 6px; padding: 6px 8px; }
@@ -212,6 +308,15 @@
     .ftable td.c-rev, .ftable td.c-date, .ftable td.c-size { display: none; }
     .toolbar .right { margin-left: 0; width: 100%; justify-content: space-between; }
     .jump { flex-wrap: wrap; }
+    .hbtn .lbl, .brand .divider { display: none; }
+    .hbtn { padding: 0 10px; }
+    .modal { padding: 0; align-items: flex-end; }
+    .dlg { border-radius: 16px 16px 0 0; max-height: 94vh; }
+    .lb { height: 100%; border-radius: 0; }
+    .lb-top { flex-wrap: wrap; }
+    .lb-nav { display: none; }
+    .fgrid { grid-template-columns: 1fr; }
+    .ask { flex-wrap: wrap; }
   }
   @media (prefers-reduced-motion: reduce) { .side, .chev, .bar i { transition: none; } }
 </style>
@@ -223,7 +328,7 @@
     <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
   </button>
   <button class="brand" id="homeBtn" aria-label="หน้าแรก">
-    <svg width="28" height="28" viewBox="0 0 28 28" aria-hidden="true"><rect x="1" y="1" width="26" height="26" rx="6" fill="#141413"/><rect x="7" y="6" width="11" height="15" rx="1.5" fill="none" stroke="#faf9f5" stroke-width="1.6"/><path d="M9.5 10h6M9.5 13h4" stroke="#faf9f5" stroke-width="1.4" stroke-linecap="round"/><circle cx="18.5" cy="18.5" r="3.2" fill="#141413" stroke="#cc785c" stroke-width="1.8"/><path d="m21 21 2.2 2.2" stroke="#cc785c" stroke-width="2" stroke-linecap="round"/></svg>
+    <img class="logo" alt="DAIHEN" src="data:image/png;base64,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"><span class="divider" aria-hidden="true"></span>
     <span><span id="siteTitle">SearchDocSystem</span><small id="siteSource"></small></span>
   </button>
   <label class="search" for="q" id="searchBox" hidden>
@@ -232,6 +337,12 @@
     <span class="kbd" aria-hidden="true">/</span>
   </label>
   <div class="top-right">
+    <button class="hbtn" id="shareBtn" hidden title="คัดลอกลิงก์ของหน้านี้ — ส่งต่อ หรือใส่ในหน้ารวมโปรแกรม (ฝังในหน้า)">
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M10 14a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-1 1"/><path d="M14 10a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l1-1"/></svg>
+      <span class="lbl">คัดลอกลิงก์</span></button>
+    <button class="hbtn primary" id="reqBtn" hidden title="ขอแบบที่ไม่มีในระบบ / ดูสถานะคำขอ">
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M12 11v6M9 14h6"/></svg>
+      <span class="lbl">ขอแบบ</span><span class="badge" id="reqBadge" hidden></span></button>
     <div class="sync" id="sync"></div>
     <span class="ro" title="เปิดดูและดาวน์โหลดได้ แก้ไขหรือลบไม่ได้">
       <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>
@@ -261,6 +372,8 @@
 </div>
 <div class="scrim" id="scrim"></div>
 <div class="toast" id="toast" role="status" hidden></div>
+<div class="modal" id="lightbox" hidden role="dialog" aria-modal="true" aria-label="ดูตัวอย่างไฟล์"></div>
+<div class="modal" id="reqModal" hidden role="dialog" aria-modal="true" aria-labelledby="reqTitle"></div>
 
 <script>
 'use strict';
@@ -545,6 +658,7 @@ const ICON = {
   down: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>',
   chev: '<svg class="chev" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>',
   folder: '<svg width="16" height="16" viewBox="0 0 24 24" fill="#d9a441" aria-hidden="true"><path d="M3 6a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>',
+  eye: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>',
   close: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>',
   lock: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#6c6a64" stroke-width="2" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>',
 };
@@ -563,6 +677,7 @@ function fileRow(d, terms, opts) {
     <td class="c-date cell-muted">${fmtDate(d.m)}</td>
     <td class="c-size cell-muted">${d.s ? fmtSize(d.s) : ''}</td>
     <td><div class="acts">
+      <button class="icon-btn" data-preview="${esc(d.i)}" aria-label="ดูตัวอย่าง ${esc(d.n)}" title="ดูตัวอย่าง">${ICON.eye}</button>
       ${l.open ? `<a class="icon-btn" href="${esc(l.open)}" target="_blank" rel="noopener" data-open="${esc(d.i)}" aria-label="เปิดดู ${esc(d.n)}" title="เปิดดู">${ICON.open}</a>` : ''}
       ${l.download ? `<a class="icon-btn" href="${esc(l.download)}" target="_blank" rel="noopener" data-open="${esc(d.i)}" aria-label="ดาวน์โหลด ${esc(d.n)}" title="ดาวน์โหลด">${ICON.down}</a>` : ''}
     </div></td></tr>`;
@@ -688,9 +803,11 @@ function renderSearch() {
   $('main').innerHTML = `<h1>ผลค้นหา “${esc(q)}”</h1>
     <p class="sub">พบ ${rows.length.toLocaleString()} ไฟล์ ใน ${groups.size.toLocaleString()} โฟลเดอร์${rows.length !== all.length ? ` (จากทั้งหมด ${all.length.toLocaleString()} — มีตัวกรองอยู่)` : ''}</p>
     ${jumps}${all.length ? toolbar(all, { groups: true, relevance: true }) : ''}
+    ${nearHtml(q)}
     ${body || `<div class="empty"><h2>ไม่พบไฟล์ที่ตรงกับ “${esc(q)}”</h2>
       <ul><li>ตรวจเลขโปรเจกต์ (เว้นวรรคหรือขีดได้ เช่น PP-24015)</li><li>ลองใช้คำที่สั้นลง หรือคำในชื่อไฟล์</li>${rows.length !== all.length ? '<li>ล้างตัวกรองชนิดไฟล์ / โฟลเดอร์ / Rev ล่าสุด</li>' : ''}</ul><br>
       ${rows.length !== all.length ? '<button class="btn btn-secondary" id="clearFilters">ล้างตัวกรอง</button>' : ''}</div>`}
+    ${askCard(q, rows.length)}
     ${groups.size > state.groupLimit ? `<button class="more block" id="moreGroups">แสดงโฟลเดอร์เพิ่ม (${(groups.size - state.groupLimit).toLocaleString()})</button>` : ''}`;
   logSearchLater(q, rows.length);
 }
@@ -714,13 +831,14 @@ function renderDetail() {
   }
   $('detail').innerHTML = `<div class="d-head"><span>รายละเอียดไฟล์</span><button class="icon-btn" id="closeDetail" aria-label="ปิดรายละเอียด">${ICON.close}</button></div>
     <div class="d-body">
+      ${previewBox(d, false)}
       <div class="d-file">${extBadge(d)}<div><h2 class="d-title">${esc(d.n)}</h2><p class="d-path">${esc([sourceName()].concat(segs(d.p)).join(' / '))}</p></div></div>
       <div class="d-actions">
         <a class="btn btn-primary" href="${esc(l.open || '#')}" target="_blank" rel="noopener" data-open="${esc(d.i)}" ${l.open ? '' : 'aria-disabled="true"'}>${ICON.open} เปิดดู</a>
         <a class="btn btn-secondary" href="${esc(l.download || '#')}" target="_blank" rel="noopener" data-open="${esc(d.i)}" ${l.download ? '' : 'aria-disabled="true" title="ไฟล์ Google ดาวน์โหลดจากหน้าที่เปิดดู"'}>${ICON.down} ดาวน์โหลด</a>
       </div>
       <div class="d-links">
-        ${l.copy ? `<button data-copy="${esc(d.i)}">คัดลอกลิงก์</button>` : ''}
+        <button data-copy="${esc(d.i)}">คัดลอกลิงก์</button>
         <button data-folder="${esc(d.p)}">ไปที่โฟลเดอร์</button>
         ${l.folder ? `<a href="${esc(l.folder)}" target="_blank" rel="noopener">เปิดใน ${esc(state.info.source)}</a>` : ''}
       </div>
@@ -729,7 +847,8 @@ function renderDetail() {
         <dt>ชนิด</dt><dd>${esc(EXT_LABEL[d.e] || (d.e || '-').toUpperCase())}${d.s ? ' · ' + fmtSize(d.s) : ''}</dd>
         <dt>แก้ไขล่าสุด</dt><dd>${fmtDate(d.m)}${d.b ? ' · ' + esc(d.b) : ''}</dd>
       </dl>
-      <div class="lock">${ICON.lock}<span>ไฟล์นี้ <b>อ่านอย่างเดียว</b> — เปิดดูและดาวน์โหลดได้ หากต้องแก้ไข ติดต่อผู้ดูแลโฟลเดอร์</span></div>
+      <div class="lock">${ICON.lock}<span>ไฟล์นี้ <b>อ่านอย่างเดียว</b> — เปิดดูและดาวน์โหลดได้ · แบบผิดหรือไม่ใช่ฉบับล่าสุด?
+        <button class="linklike" style="padding:0" data-report="${esc(d.i)}">แจ้งผู้ดูแล</button></span></div>
       ${others.length ? `<div class="section-title" style="margin-top:0">ฉบับอื่นของแบบนี้</div><ul class="revs">${others.map((r) => `<li><button data-sel="${esc(r.i)}">${extBadge(r)}<span>Rev ${esc(r.rev)}${segs(r.p).length > 2 ? ' · ' + esc(segs(r.p).slice(2).join(' / ')) : ''}</span><span class="cell-muted">${fmtDate(r.m)}</span></button></li>`).join('')}</ul>` : ''}
       ${text ? `<div class="section-title" style="margin-top:0">ข้อความในไฟล์</div><div class="textbox">${text}</div>
         ${canMore ? '<button class="linklike" id="loadFull">ดูข้อความทั้งหมด</button>' : ''}`
@@ -737,12 +856,329 @@ function renderDetail() {
     </div>`;
 }
 
+// ---------- เปิดจากลิงก์ (?q= ?f= ?file= ?embed=1) ----------
+function openFromLocation(p, hash) {
+  if (p.embed === '1') document.body.classList.add('embed');
+  const file = p.file && state.byId.get(p.file);
+  let h = String(hash || '').replace(/^#\/?/, '');
+  if (!h) {
+    if (p.q) h = 'q/' + encodeURIComponent(p.q);
+    else if (p.f != null && p.f !== '') h = 'f/' + encodeURIComponent(p.f);
+    else if (file && file.p) h = 'f/' + encodeURIComponent(file.p);
+  }
+  applyRoute(h);
+  if (file) { state.keepSel = true; select(file.i); }
+}
+
+// ---------- ตัวอย่างไฟล์ ----------
+function fileUrl(d) {
+  const root = String(state.info.rootUrl || '').replace(/\/+$/, '');
+  if (root) return root + '/' + segs(d.p).concat(d.n).map(encodeURIComponent).join('/');
+  return d.u && d.u.indexOf('?') < 0 ? d.u : '';
+}
+/** รูปตัวอย่างหน้าแรก: OneDrive/SharePoint ใช้บริการภาพตัวอย่างของ SharePoint (ใช้ login ของผู้ใช้ใน browser นี้) · Google Drive ใช้ thumbnail */
+function previewSources(d, big) {
+  if (state.info.sourceKind === 'gdrive') return [`https://drive.google.com/thumbnail?id=${encodeURIComponent(d.i)}&sz=w${big ? 2000 : 900}`];
+  const file = fileUrl(d);
+  const m = file.match(/^(https:\/\/[^/]+\/(?:personal|sites|teams)\/[^/]+)\//i);
+  if (!m) return [];
+  let plain = file;
+  try { plain = decodeURIComponent(file); } catch (e) { /* ใช้ค่าเดิม */ }
+  const base = `${m[1]}/_layouts/15/getpreview.ashx?path=${encodeURIComponent(plain)}`;
+  return [`${base}&resolution=${big ? 6 : 4}`, base];
+}
+function previewBox(d, big) {
+  const l = links(d);
+  const fail = `<div class="pv-fail">${extBadge(d)}<span>ดูตัวอย่างในหน้านี้ไม่ได้${state.info.sourceKind === 'gdrive' ? '' : '<br>(ต้อง login Microsoft ใน browser นี้ และไฟล์ต้องรองรับภาพตัวอย่าง)'}</span>
+    ${l.open ? `<a class="btn btn-secondary btn-sm" href="${esc(l.open)}" target="_blank" rel="noopener" data-open="${esc(d.i)}">${ICON.open} เปิดดูไฟล์</a>` : ''}</div>`;
+  if (big && state.info.sourceKind === 'gdrive') { // Google Drive ฝังตัวดูเอกสารจริงได้
+    return `<div class="pv loaded" data-id="${esc(d.i)}"><iframe src="https://drive.google.com/file/d/${encodeURIComponent(d.i)}/preview" title="ตัวอย่าง ${esc(d.n)}" allow="autoplay"></iframe></div>`;
+  }
+  const srcs = previewSources(d, big);
+  if (!srcs.length) return `<div class="pv failed" data-id="${esc(d.i)}">${fail}</div>`;
+  return `<button type="button" class="pv" data-id="${esc(d.i)}" aria-label="${big ? 'ซูมภาพ' : 'ขยายดูตัวอย่าง'} ${esc(d.n)}">
+    <img alt="ตัวอย่าง ${esc(d.n)}" data-srcs="${esc(JSON.stringify(srcs))}" data-i="0" src="${esc(srcs[0])}" referrerpolicy="no-referrer-when-downgrade">
+    <span class="pv-wait">กำลังโหลดตัวอย่าง…</span>${fail}<span class="pv-hint">${big ? 'คลิกเพื่อซูม' : 'คลิกเพื่อขยาย'}</span></button>`;
+}
+// รูปตัวอย่างโหลดไม่ได้ → ลองแหล่งถัดไป → แสดงปุ่มเปิดไฟล์แทน (error/load ไม่ bubble จึงดักแบบ capture)
+document.addEventListener('error', (e) => {
+  const img = e.target;
+  if (!img || !img.matches || !img.matches('img[data-srcs]')) return;
+  const list = JSON.parse(img.dataset.srcs);
+  const i = Number(img.dataset.i) + 1;
+  if (i < list.length) { img.dataset.i = String(i); img.src = list[i]; } else img.closest('.pv').classList.add('failed');
+}, true);
+document.addEventListener('load', (e) => {
+  const img = e.target;
+  if (!img || !img.matches || !img.matches('img[data-srcs]')) return;
+  const box = img.closest('.pv');
+  if (img.naturalWidth < 48) box.classList.add('failed'); else box.classList.add('loaded');
+}, true);
+
+let lbReturn = null;
+function lightboxIds() { return [...document.querySelectorAll('#main tr.row[data-id]')].map((r) => r.dataset.id); }
+function openLightbox(id) {
+  const d = state.byId.get(id);
+  if (!d) return;
+  if ($('lightbox').hidden) lbReturn = document.activeElement;
+  state.lb = id;
+  if (state.sel !== id) select(id);
+  const ids = lightboxIds(), i = ids.indexOf(id), l = links(d);
+  $('lightbox').innerHTML = `<div class="lb">
+    <div class="lb-top"><div class="lb-name">${esc(d.n)}<small>${esc([sourceName()].concat(segs(d.p)).join(' / '))}${d.rev ? ' · Rev ' + esc(d.rev) : ''}</small></div>
+      <div class="lb-acts">
+        ${l.open ? `<a class="btn btn-primary btn-sm" href="${esc(l.open)}" target="_blank" rel="noopener" data-open="${esc(d.i)}">${ICON.open} เปิดดูเต็ม</a>` : ''}
+        ${l.download ? `<a class="btn btn-secondary btn-sm" href="${esc(l.download)}" target="_blank" rel="noopener" data-open="${esc(d.i)}">${ICON.down} ดาวน์โหลด</a>` : ''}
+        <button class="btn btn-secondary btn-sm" data-lb="copy">คัดลอกลิงก์</button>
+        <button class="icon-btn" data-lb="close" aria-label="ปิด (Esc)">${ICON.close}</button></div></div>
+    <div class="lb-stage">
+      <button class="lb-nav" data-lb="prev" aria-label="ไฟล์ก่อนหน้า" ${i > 0 ? '' : 'disabled'}><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m15 6-6 6 6 6"/></svg></button>
+      ${previewBox(d, true)}
+      <button class="lb-nav" data-lb="next" aria-label="ไฟล์ถัดไป" ${i >= 0 && i < ids.length - 1 ? '' : 'disabled'}><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></button>
+    </div>
+    <div class="lb-foot">${i >= 0 ? `${i + 1} / ${ids.length} · ` : ''}← → เปลี่ยนไฟล์ · คลิกภาพเพื่อซูม · Esc ปิด</div></div>`;
+  $('lightbox').hidden = false;
+  rememberOpen(id);
+  const c = $('lightbox').querySelector('[data-lb="close"]'); if (c) c.focus();
+}
+function closeLightbox() {
+  $('lightbox').hidden = true; $('lightbox').innerHTML = ''; state.lb = '';
+  if (lbReturn && lbReturn.focus) lbReturn.focus();
+}
+function lightboxStep(dir) {
+  const ids = lightboxIds(), i = ids.indexOf(state.lb);
+  const n = ids[i + dir];
+  if (n) openLightbox(n);
+}
+function lightboxKey(e) {
+  if (e.key === 'Escape') { e.preventDefault(); closeLightbox(); }
+  else if (e.key === 'ArrowRight') { e.preventDefault(); lightboxStep(1); }
+  else if (e.key === 'ArrowLeft') { e.preventDefault(); lightboxStep(-1); }
+}
+$('lightbox').addEventListener('click', (e) => {
+  const t = e.target.closest('[data-lb], .pv, a');
+  if (e.target === $('lightbox')) return closeLightbox();
+  if (!t) return;
+  if (t.tagName === 'A') { if (t.dataset.open) rememberOpen(t.dataset.open); return; }
+  const k = t.dataset.lb;
+  if (k === 'close') closeLightbox();
+  else if (k === 'prev') lightboxStep(-1);
+  else if (k === 'next') lightboxStep(1);
+  else if (k === 'copy') copyLink(state.byId.get(state.lb));
+  else if (t.classList.contains('pv') && t.classList.contains('loaded')) t.classList.toggle('zoom');
+});
+
+// ---------- เลขโปรเจกต์ในชื่อไฟล์: แนะนำเลขใกล้เคียงเมื่อหาไม่เจอ ----------
+const CODE_RE = /(?<![A-Za-z])([A-Za-z]{2,4})[\s\-_]?(\d{3,5})([A-Za-z]?)(?![A-Za-z0-9])/g;
+function codesIn(text) {
+  const out = [];
+  String(text || '').replace(CODE_RE, (_, a, n, x) => { out.push({ code: (a + n + x).toUpperCase(), pre: a.toUpperCase(), num: Number(n), suf: x.toUpperCase() }); });
+  return out;
+}
+function buildCodes(docs) {
+  const m = new Map();
+  docs.forEach((d) => {
+    const seen = new Set();
+    codesIn(d.n + ' ' + segs(d.p).join(' ')).forEach((c) => {
+      if (seen.has(c.code)) return;
+      seen.add(c.code);
+      const cur = m.get(c.code) || Object.assign({ count: 0 }, c);
+      cur.count++;
+      m.set(c.code, cur);
+    });
+  });
+  state.codes = m;
+}
+function nearCodes(q) {
+  const want = codesIn(q)[0];
+  if (!want || !state.codes || state.codes.has(want.code)) return { want, list: [] };
+  const list = [...state.codes.values()].filter((c) => c.pre === want.pre && Math.abs(c.num - want.num) <= 30)
+    .sort((a, b) => Math.abs(a.num - want.num) - Math.abs(b.num - want.num) || (a.suf === want.suf ? -1 : 1)).slice(0, 6);
+  return { want, list };
+}
+function nearHtml(q) {
+  const { want, list } = nearCodes(q);
+  if (!want) return '';
+  return `<div class="near">ไม่พบเลข <b>${esc(want.code)}</b> ในชื่อไฟล์${list.length ? ' · ใกล้เคียง:' : ''}
+    ${list.map((c) => `<button class="chip" data-try="${esc(c.code)}">${esc(c.code)} · ${c.count} ไฟล์</button>`).join('')}</div>`;
+}
+function askCard(q, n) {
+  return `<div class="ask"><div class="txt"><div class="t">${n ? 'ไม่เจอแบบที่ต้องการ?' : 'ขอแบบนี้จากผู้ดูแล'}</div>
+    <div class="m">ส่งคำขอพร้อมเลขงานและประเภทแบบ ผู้ดูแลจะเพิ่มเข้าระบบและแจ้งกลับ · ติดตามสถานะได้ที่ “ขอแบบ → คำขอของฉัน”</div></div>
+    <button class="btn btn-primary" data-ask="${esc(q)}">ขอแบบ${codesIn(q)[0] ? ' ' + esc(codesIn(q)[0].code) : ''}</button></div>`;
+}
+function guessFromQuery(q) {
+  const c = codesIn(q)[0];
+  const ql = String(q || '').toLowerCase();
+  const type = /schem/.test(ql) ? 'Schematic diagram' : /single|sld/.test(ql) ? 'Single line diagram' : /layout/.test(ql) ? 'Panel layout'
+    : /wiring|terminal/.test(ql) ? 'Wiring / Terminal' : /bom|part/.test(ql) ? 'Parts list / BOM' : '';
+  return { project: c ? c.code : '', doc_type: type };
+}
+
+// ---------- ขอแบบ / แจ้งปัญหาแบบ ----------
+const DOC_TYPES = ['Schematic diagram', 'Single line diagram', 'Panel layout', 'Wiring / Terminal', 'Parts list / BOM', 'อื่น ๆ'];
+const PROBLEMS = ['ไม่ใช่ฉบับล่าสุด', 'ข้อมูลในแบบผิด', 'เปิดไฟล์ไม่ได้', 'อื่น ๆ'];
+const MY_REQ_KEY = 'sds_requests', ME_KEY = 'sds_requester';
+const OPEN_STATUSES = ['ใหม่', 'กำลังดำเนินการ'];
+let reqReturn = null;
+const myRequests = () => safeStore('localStorage', (s) => JSON.parse(s.getItem(MY_REQ_KEY) || '[]')) || [];
+function openRequest(pre) {
+  if ($('reqModal').hidden) reqReturn = document.activeElement;
+  state.req = { tab: pre && Object.keys(pre).length ? 'new' : (myRequests().length && !pre.kind ? 'new' : 'new'), pre: pre || {}, sent: null, busy: false, error: '' };
+  renderRequest();
+  $('reqModal').hidden = false;
+  const f = $('reqModal').querySelector('[data-autofocus]'); if (f) f.focus();
+}
+function closeRequest() {
+  $('reqModal').hidden = true; $('reqModal').innerHTML = '';
+  if (reqReturn && reqReturn.focus) reqReturn.focus();
+}
+function radio(name, value, label, checked, sub) {
+  return `<label><input type="radio" name="${name}" value="${esc(value)}" ${checked ? 'checked' : ''}><span>${label}${sub ? `<small>${sub}</small>` : ''}</span></label>`;
+}
+function renderRequest() {
+  const r = state.req, pre = r.pre, me = safeStore('localStorage', (s) => JSON.parse(s.getItem(ME_KEY) || '{}')) || {};
+  const mine = myRequests();
+  const tabs = `<div class="dlg-tabs" role="tablist">
+    <button role="tab" data-rtab="new" aria-selected="${r.tab === 'new'}">ส่งคำขอ</button>
+    <button role="tab" data-rtab="mine" aria-selected="${r.tab === 'mine'}">คำขอของฉัน${mine.length ? ` (${mine.length})` : ''}</button></div>`;
+  let body, foot = '';
+  if (r.tab === 'mine') {
+    body = mine.length ? `<ul class="reqlist">${mine.map((m) => {
+      const st = m.status || 'ใหม่';
+      const cls = st === 'กำลังดำเนินการ' ? 's-progress' : st === 'เสร็จแล้ว' ? 's-done' : st === 'ไม่พบแบบ' ? 's-none' : '';
+      return `<li><div><div class="t">${esc(m.kind || 'ขอแบบ')} · ${esc(m.project || '-')}${m.doc_type ? ' · ' + esc(m.doc_type) : ''}</div>
+        <div class="m">${esc(m.id)} · ส่งเมื่อ ${fmtDate(m.created)}${m.updated && m.updated !== m.created ? ' · อัปเดต ' + fmtDate(m.updated) : ''}</div></div>
+        <span class="st ${cls}">${esc(st)}</span>
+        ${m.reply || m.file_link ? `<div class="reply">${esc(m.reply || '')}${m.file_link ? `${m.reply ? '<br>' : ''}<a href="${esc(m.file_link)}" target="_blank" rel="noopener">เปิดแบบที่เพิ่มแล้ว</a>` : ''}</div>` : ''}</li>`;
+    }).join('')}</ul>` : '<div class="empty" style="padding:32px 8px">ยังไม่มีคำขอจากเครื่องนี้</div>';
+    foot = `<span class="note">สถานะอัปเดตจากผู้ดูแล · บันทึกเฉพาะคำขอที่ส่งจากเครื่องนี้</span><button class="btn btn-secondary" data-rrefresh="1">รีเฟรช</button>`;
+  } else if (r.sent) {
+    body = `<div class="done"><div class="ok"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="m5 12 5 5 9-10"/></svg></div>
+      <h3>ส่งคำขอแล้ว</h3><p class="sub" style="margin:0 0 12px">เลขที่คำขอ <span class="rid">${esc(r.sent)}</span></p>
+      <p class="sub">ผู้ดูแลจะได้รับแจ้งและอัปเดตสถานะ ดูได้ที่แท็บ “คำขอของฉัน”</p></div>`;
+    foot = `<span class="note"></span><button class="btn btn-secondary" data-rtab="mine">ดูคำขอของฉัน</button><button class="btn btn-primary" data-rnew="1">ส่งคำขออื่น</button>`;
+  } else {
+    const kind = pre.kind === 'report' ? 'report' : 'request';
+    const file = pre.file;
+    const type = pre.doc_type || '';
+    body = `<form id="reqForm" novalidate>
+      <div class="seg" role="radiogroup" aria-label="ประเภทคำขอ">
+        ${radio('kind', 'request', 'ขอแบบที่ไม่มีในระบบ', kind === 'request', 'หาไม่เจอ / ยังไม่มีในโฟลเดอร์')}
+        ${radio('kind', 'report', 'แจ้งปัญหาแบบ', kind === 'report', 'ผิด / ไม่ใช่ล่าสุด / เปิดไม่ได้')}
+      </div>
+      <div class="fgrid">
+        <label class="fld"><span class="lh">เลขงาน / โปรเจกต์</span><span class="hint">เช่น PP1062D, EDP0259</span>
+          <input type="text" name="project" value="${esc(pre.project || (file ? (codesIn(file.n)[0] || {}).code || '' : ''))}" autocomplete="off" ${kind === 'request' ? 'data-autofocus' : ''}></label>
+        <label class="fld"><span class="lh">Rev ที่ต้องการ</span><span class="hint">เว้นว่าง = ฉบับล่าสุด</span>
+          <input type="text" name="rev" value="${esc(file && file.rev ? file.rev : '')}" placeholder="ล่าสุด" autocomplete="off"></label>
+        ${file ? `<div class="fld full"><span class="lh">ไฟล์ที่พบปัญหา</span><input type="text" name="file" value="${esc(segs(file.p).concat(file.n).join(' / '))}" readonly></div>` : ''}
+        <div class="fld full" role="group" aria-label="${kind === 'report' ? 'ปัญหาที่พบ' : 'ประเภทแบบ'}"><span class="lh">${kind === 'report' ? 'ปัญหาที่พบ' : 'ประเภทแบบ'} <span class="req">*</span></span>
+          <div class="chips">${(kind === 'report' ? PROBLEMS : DOC_TYPES).map((t) => radio('doc_type', t, esc(t), t === type)).join('')}</div></div>
+        <label class="fld full"><span class="lh">รายละเอียดเพิ่มเติม</span><span class="hint">${kind === 'report' ? 'ผิดตรงไหน / ฉบับที่ถูกควรเป็นอะไร' : 'เช่น หน้าที่ต้องการ, ใช้ทำอะไร, ชื่อลูกค้า'}</span>
+          <textarea name="detail" ${kind === 'report' ? 'data-autofocus' : ''}></textarea></label>
+        <div class="fld" role="group" aria-label="ความเร่งด่วน"><span class="lh">ความเร่งด่วน</span>
+          <div class="chips">${radio('urgency', 'normal', 'ปกติ', true)}${radio('urgency', 'urgent', 'ด่วน', false)}</div></div>
+        <label class="fld"><span class="lh">ต้องการภายในวันที่</span><span class="hint">ไม่บังคับ</span>
+          <input type="date" name="need_by" min="${new Date().toISOString().slice(0, 10)}"></label>
+        <div class="fsec">ผู้ขอ — จำไว้ในเครื่องนี้สำหรับครั้งต่อไป</div>
+        <label class="fld"><span class="lh">ชื่อ <span class="req">*</span></span><input type="text" name="requester" value="${esc(me.requester || '')}" autocomplete="name"></label>
+        <label class="fld"><span class="lh">แผนก</span><input type="text" name="department" value="${esc(me.department || '')}" autocomplete="organization-title"></label>
+        <label class="fld full"><span class="lh">ติดต่อกลับ (อีเมล / เบอร์ / LINE) <span class="req">*</span></span><input type="text" name="contact" value="${esc(me.contact || '')}" autocomplete="email"></label>
+      </div>
+      <input type="hidden" name="query" value="${esc(pre.query || state.q || '')}">
+    </form>`;
+    foot = `<span class="note" id="reqErr" role="alert" style="color:var(--error)">${esc(r.error)}</span>
+      <button class="btn btn-secondary" data-rclose="1">ยกเลิก</button>
+      <button class="btn btn-primary" data-rsubmit="1" ${r.busy ? 'aria-disabled="true"' : ''}>${r.busy ? 'กำลังส่ง…' : 'ส่งคำขอ'}</button>`;
+  }
+  $('reqModal').innerHTML = `<div class="dlg">
+    <div class="dlg-head"><h2 id="reqTitle">${r.tab === 'mine' ? 'คำขอของฉัน' : 'ขอแบบ / แจ้งปัญหาแบบ'}</h2>
+      <button class="icon-btn" data-rclose="1" aria-label="ปิด">${ICON.close}</button></div>
+    ${tabs}<div class="dlg-body">${body}</div><div class="dlg-foot">${foot}</div></div>`;
+}
+function readRequestForm() {
+  const f = $('reqForm');
+  const data = {};
+  new FormData(f).forEach((v, k) => { data[k] = String(v); });
+  return data;
+}
+async function submitRequestForm() {
+  const r = state.req;
+  if (r.busy) return;
+  const data = readRequestForm();
+  const f = $('reqForm');
+  const bad = [];
+  if (!data.requester.trim()) bad.push('requester');
+  if (!data.contact.trim()) bad.push('contact');
+  if (!data.project.trim() && !data.detail.trim()) bad.push('project');
+  if (!data.doc_type) bad.push('doc_type');
+  f.querySelectorAll('[aria-invalid]').forEach((x) => x.removeAttribute('aria-invalid'));
+  bad.forEach((n) => { const x = f.querySelector(`[name="${n}"]`); if (x && x.type !== 'radio') x.setAttribute('aria-invalid', 'true'); });
+  if (bad.length) {
+    $('reqErr').textContent = bad.includes('doc_type') && bad.length === 1 ? `กรุณาเลือก${data.kind === 'report' ? 'ปัญหาที่พบ' : 'ประเภทแบบ'}`
+      : 'กรุณากรอกช่องที่มี *' + (bad.includes('project') ? ' และเลขงาน (หรือรายละเอียด)' : '') + (bad.includes('doc_type') ? ' และเลือกประเภท' : '');
+    const first = f.querySelector('[aria-invalid="true"]'); if (first) first.focus();
+    return;
+  }
+  safeStore('localStorage', (s) => s.setItem(ME_KEY, JSON.stringify({ requester: data.requester, department: data.department, contact: data.contact })));
+  r.busy = true; r.pre = Object.assign({}, r.pre, data, { file: r.pre.file }); renderRequest();
+  try {
+    const res = await call('submitRequest', state.token, data);
+    const list = [{ id: res.id, kind: data.kind === 'report' ? 'แจ้งปัญหาแบบ' : 'ขอแบบ', project: data.project, doc_type: data.doc_type,
+      status: 'ใหม่', created: new Date().toISOString() }].concat(myRequests()).slice(0, 30);
+    safeStore('localStorage', (s) => s.setItem(MY_REQ_KEY, JSON.stringify(list)));
+    r.sent = res.id; r.busy = false; r.error = '';
+    updateReqBadge();
+  } catch (err) {
+    r.busy = false;
+    r.error = /SESSION_EXPIRED/.test(err.message) ? 'หมดเวลาการใช้งาน — เปิดหน้าเว็บใหม่แล้วใส่รหัสอีกครั้ง' : 'ส่งไม่สำเร็จ: ' + err.message;
+  }
+  renderRequest();
+}
+function updateReqBadge() {
+  const n = myRequests().filter((m) => OPEN_STATUSES.includes(m.status || 'ใหม่')).length;
+  $('reqBadge').hidden = !n; $('reqBadge').textContent = String(n);
+}
+async function refreshMyRequests(rerender) {
+  const mine = myRequests();
+  updateReqBadge();
+  if (!mine.length || !hasGS) return;
+  try {
+    const fresh = await call('getMyRequests', state.token, mine.map((m) => m.id));
+    const byIdR = new Map(fresh.map((x) => [x.id, x]));
+    const merged = mine.map((m) => { const f = byIdR.get(m.id); return f ? Object.assign({}, m, { status: f.status, reply: f.reply, file_link: f.file_link, updated: f.updated_at }) : m; });
+    safeStore('localStorage', (s) => s.setItem(MY_REQ_KEY, JSON.stringify(merged)));
+    updateReqBadge();
+    if (rerender && !$('reqModal').hidden && state.req.tab === 'mine') renderRequest();
+  } catch (e) { /* ใช้สถานะเดิม */ }
+}
+$('reqModal').addEventListener('click', (e) => {
+  if (e.target === $('reqModal')) return closeRequest();
+  const t = e.target.closest('button');
+  if (!t) return;
+  const d = t.dataset;
+  if (d.rclose) closeRequest();
+  else if (d.rtab) { state.req.tab = d.rtab; state.req.sent = d.rtab === 'new' ? null : state.req.sent; renderRequest(); if (d.rtab === 'mine') refreshMyRequests(true); }
+  else if (d.rnew) { state.req = { tab: 'new', pre: {}, sent: null, busy: false, error: '' }; renderRequest(); }
+  else if (d.rrefresh) refreshMyRequests(true);
+  else if (d.rsubmit) submitRequestForm();
+});
+$('reqModal').addEventListener('change', (e) => {
+  if (e.target.name === 'kind') { // สลับขอแบบ / แจ้งปัญหา: เก็บค่าที่กรอกไว้
+    const data = readRequestForm();
+    state.req.pre = Object.assign({}, state.req.pre, data, { doc_type: '' });
+    state.req.error = '';
+    renderRequest();
+  }
+});
+
 // ---------- render + routing ----------
 function render() {
   if (state.view === 'folder') renderFolder();
   else if (state.view === 'search') renderSearch();
   else renderHome();
-  if (state.sel && !document.querySelector(`#main tr.row[data-id="${cssEsc(state.sel)}"]`)) state.sel = '';
+  if (state.sel && !state.keepSel && !document.querySelector(`#main tr.row[data-id="${cssEsc(state.sel)}"]`)) state.sel = '';
   renderSide();
   renderDetail();
 }
@@ -758,7 +1194,7 @@ function applyRoute(hash) {
   hash = String(hash || '').replace(/^#\/?/, '');
   let v = '';
   try { v = decodeURIComponent(hash.slice(2)); } catch (e) { v = ''; }
-  state.view = 'home'; state.path = ''; state.q = '';
+  state.view = 'home'; state.path = ''; state.q = ''; state.keepSel = false;
   if (hash.indexOf('f/') === 0 && state.folders.has(v)) { state.view = 'folder'; state.path = v; state.expanded.add(segs(v)[0]); }
   else if (hash.indexOf('q/') === 0 && v.trim()) { state.view = 'search'; state.q = v.trim(); }
   if (document.activeElement !== $('q')) $('q').value = state.q;
@@ -801,15 +1237,36 @@ function toast(html, ms) {
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => { t.hidden = true; }, ms || 3000);
 }
-async function copyLink(d) {
-  const url = links(d).copy;
+/** คัดลอกข้อความ — ถ้า browser ไม่ให้ใช้ clipboard (เช่นตอนฝังในเว็บอื่น) แสดงช่องให้คัดลอกเอง */
+async function copyText(url, okMsg) {
   try {
     await navigator.clipboard.writeText(url);
-    toast('คัดลอกลิงก์แล้ว — ผู้เปิดยังต้องมีสิทธิ์ใน ' + esc(state.info.source));
-  } catch (e) { // บาง browser ไม่ให้ใช้ clipboard ในหน้าเว็บของ Apps Script → ให้คัดลอกเอง
-    toast(`คัดลอกลิงก์จากช่องด้านล่าง<input id="copyField" value="${esc(url)}" readonly aria-label="ลิงก์ไฟล์">`, 8000);
+    toast(`${esc(okMsg)}<input id="copyField" value="${esc(url)}" readonly aria-label="ลิงก์">`, 5000);
+  } catch (e) {
+    toast(`คัดลอกลิงก์จากช่องด้านล่าง<input id="copyField" value="${esc(url)}" readonly aria-label="ลิงก์">`, 9000);
     const f = $('copyField'); f.focus(); f.select();
   }
+}
+/** ลิงก์ของเว็บแอปพร้อมพารามิเตอร์ (?q= / ?f= / ?file=) — ใช้ส่งต่อหรือฝังในเว็บอื่น */
+function webLink(params) {
+  const base = state.info.webAppUrl || '';
+  if (!base) return '';
+  const qs = Object.keys(params).filter((k) => params[k] != null && params[k] !== '').map((k) => `${k}=${encodeURIComponent(params[k])}`).join('&');
+  return base + (qs ? (base.indexOf('?') < 0 ? '?' : '&') + qs : '');
+}
+function copyLink(d) {
+  const web = webLink({ file: d.i });
+  if (web) return copyText(web, 'คัดลอกลิงก์ไฟล์แล้ว — ผู้รับเปิดในเว็บนี้และเห็นตัวอย่างไฟล์ทันที');
+  return copyText(links(d).copy, 'คัดลอกลิงก์ไฟล์แล้ว — ผู้เปิดต้องมีสิทธิ์ใน ' + (state.info.source || ''));
+}
+function copyPageLink() {
+  const p = {};
+  if (state.view === 'search') p.q = state.q;
+  else if (state.view === 'folder') p.f = state.path;
+  if (state.sel) p.file = state.sel;
+  const url = webLink(p);
+  if (!url) return toast('ยังไม่ได้ Deploy เว็บแอป จึงยังไม่มีลิงก์ให้คัดลอก');
+  return copyText(url, 'คัดลอกลิงก์หน้านี้แล้ว — ส่งต่อ หรือวางในหน้ารวมโปรแกรมแบบ "ฝังในหน้า" ได้');
 }
 let logTimer;
 function logSearchLater(q, n) {
@@ -819,12 +1276,19 @@ function logSearchLater(q, n) {
 }
 
 document.addEventListener('click', (e) => {
+  if (e.target.closest('#lightbox, #reqModal')) return; // จัดการในหน้าต่างลอยเอง
   const t = e.target.closest('button, a, tr.row');
   if (!t) return;
   const d = t.dataset;
   if (d.open) { rememberOpen(d.open); return; } // ลิงก์เปิดแท็บใหม่ตามปกติ
   if (t.tagName === 'A') return;
   if (d.copy) return copyLink(state.byId.get(d.copy));
+  if (d.preview) return openLightbox(d.preview);
+  if (d.report) return openRequest({ kind: 'report', file: state.byId.get(d.report) });
+  if (d.ask != null) return openRequest(Object.assign({ kind: 'request', query: d.ask }, guessFromQuery(d.ask)));
+  if (t.id === 'shareBtn') return copyPageLink();
+  if (t.id === 'reqBtn') return openRequest({});
+  if (t.classList.contains('pv') && !t.closest('#lightbox')) return t.classList.contains('failed') ? null : openLightbox(t.dataset.id);
   if (d.home) { closeSide(); return navigate('', false); }
   if (d.folder != null) { closeSide(); return d.folder ? navigate('folder', false, d.folder) : navigate('', false); }
   if (d.toggle) {
@@ -873,8 +1337,14 @@ $('q').addEventListener('input', (e) => {
     else if (wasSearch) navigate('', true);
   }, 150);
 });
+document.addEventListener('dblclick', (e) => {
+  const row = e.target.closest('#main tr.row[data-id]');
+  if (row && !e.target.closest('a, button')) openLightbox(row.dataset.id);
+});
 document.addEventListener('keydown', (e) => {
   if ($('app').hidden) return;
+  if (!$('lightbox').hidden) return lightboxKey(e);
+  if (!$('reqModal').hidden) { if (e.key === 'Escape') closeRequest(); return; }
   const el = document.activeElement;
   const inField = el && /^(INPUT|SELECT|TEXTAREA)$/.test(el.tagName);
   if (e.key === '/' && !inField) { e.preventDefault(); $('q').focus(); $('q').select(); return; }
@@ -890,6 +1360,8 @@ document.addEventListener('keydown', (e) => {
   } else if (e.key === 'Enter' && state.sel) {
     const a = $('detail').querySelector('a.btn-primary[data-open]');
     if (a && a.getAttribute('aria-disabled') !== 'true') { e.preventDefault(); a.click(); }
+  } else if (e.key === ' ' && state.sel && !inField) {
+    e.preventDefault(); openLightbox(state.sel);
   } else if ((e.key === 'd' || e.key === 'D') && state.sel && !inField) {
     const a = $('detail').querySelector('a.btn-secondary[data-open]');
     if (a && a.getAttribute('aria-disabled') !== 'true') a.click();
@@ -945,14 +1417,21 @@ async function boot() {
   }
   $('gate').hidden = true; $('codeForm').hidden = true;
   $('app').hidden = false; $('searchBox').hidden = false; $('menuBtn').hidden = false;
+  $('shareBtn').hidden = false; $('reqBtn').hidden = false;
+  buildCodes(state.docs);
   if (hasGS && google.script.url) {
-    google.script.url.getLocation((loc) => applyRoute(loc.hash));
+    google.script.url.getLocation((loc) => openFromLocation(loc.parameter || {}, loc.hash));
     google.script.history.setChangeHandler((ev) => applyRoute(ev.location.hash));
   } else {
-    applyRoute(location.hash);
+    const params = {};
+    location.search.replace(/^\?/, '').split('&').filter(Boolean).forEach((kv) => {
+      const [k, v] = kv.split('='); try { params[decodeURIComponent(k)] = decodeURIComponent((v || '').replace(/\+/g, ' ')); } catch (err) { /* ข้าม */ }
+    });
+    openFromLocation(params, location.hash);
     window.addEventListener('popstate', () => applyRoute(location.hash));
   }
-  $('q').focus();
+  refreshMyRequests(false);
+  if (!document.body.classList.contains('embed')) $('q').focus();
 }
 $('codeForm').addEventListener('submit', async (e) => {
   e.preventDefault();

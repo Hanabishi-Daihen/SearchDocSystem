@@ -48,6 +48,7 @@ class FakeRange {
     return this;
   }
   setNumberFormat() { return this; }
+  setDataValidation(v) { this.sheet.validation = v; return this; }
   setFontWeight() { return this; }
   setBackground() { return this; }
 }
@@ -71,6 +72,7 @@ class FakeSheet {
   setFrozenRows() {}
   setColumnWidth() {}
   deleteRows(start, n) { this.data.splice(start - 1, n); }
+  appendRow(values) { const r = this.getLastRow() + 1; values.forEach((v, i) => this.set(r, i + 1, v)); return this; }
 }
 
 class FakeSpreadsheet {
@@ -205,6 +207,7 @@ function createGas({ source = 'src' } = {}) {
   const fakeConvertedSheet = (text) => ({ getSheets: () => [{ getDataRange: () => ({ getDisplayValues: () =>
     text.split('\n').map((l) => l.split(',')) }) }] });
   const triggers = [];
+  const mails = [];
   const onedrive = new FakeOneDrive();
   const gdrive = new FakeGDrive();
   const nativeText = (id) => { const it = gdrive.items.get(id); return it && gdrive.isNative(it) ? it.content : null; };
@@ -247,7 +250,9 @@ function createGas({ source = 'src' } = {}) {
         : converted.has(id) ? fakeConvertedSheet(converted.get(id))
         : nativeText(id) !== null ? fakeConvertedSheet(nativeText(id)) : ss),
       getActiveSpreadsheet: () => ss,
+      newDataValidation: () => { const v = { list: null }; const b = { requireValueInList: (l) => { v.list = l; return b; }, build: () => v }; return b; },
     },
+    MailApp: { sendEmail: (m) => { mails.push(m); } },
     SlidesApp: { openById: (id) => ({ getSlides: () => [{ getShapes: () => [
       { getText: () => ({ asString: () => (converted.has(id) ? converted.get(id) : nativeText(id)) }) }, { getText: () => { throw new Error('no text'); } }] }] }) },
     PropertiesService: { getScriptProperties: () => ({
@@ -258,10 +263,10 @@ function createGas({ source = 'src' } = {}) {
     CacheService: { getScriptCache: () => ({
       get: (k) => (cache.has(k) ? cache.get(k) : null), put: (k, v) => cache.set(k, v), remove: (k) => cache.delete(k),
     }) },
-    LockService: { getScriptLock: () => ({ tryLock: () => true, releaseLock() {} }) },
+    LockService: { getScriptLock: () => ({ tryLock: () => true, waitLock() {}, releaseLock() {} }) },
     Session: { getActiveUser: () => ({ getEmail: () => 'me@x' }), getEffectiveUser: () => ({ getEmail: () => 'me@x' }) },
     ScriptApp: {
-      getService: () => ({ getUrl: () => '' }),
+      getService: () => ({ getUrl: () => 'https://script.google.com/macros/s/APP/exec' }),
       getProjectTriggers: () => triggers.slice(),
       deleteTrigger: (t) => triggers.splice(triggers.indexOf(t), 1),
       newTrigger: (fn) => ({ timeBased: () => ({ everyMinutes: (m) => ({ create: () => {
@@ -272,6 +277,7 @@ function createGas({ source = 'src' } = {}) {
     },
     Utilities: {
       getUuid: () => crypto.randomUUID(),
+      formatDate: (d, tz, f) => { const p = new Date(d.getTime() + 7 * 3600e3).toISOString(); return f === 'yyMMdd' ? p.slice(2, 4) + p.slice(5, 7) + p.slice(8, 10) : p; },
       sleep() {},
       Charset: { UTF_8: 'utf8' },
       base64Encode: (b) => Buffer.from(b).toString('base64'),
@@ -341,8 +347,8 @@ function createGas({ source = 'src' } = {}) {
     } },
     DocumentApp: { openById: (id) => ({ getBody: () => ({ getText: () => (converted.has(id) ? converted.get(id) : nativeText(id)) }) }) },
     MimeType: { GOOGLE_DOCS: 'application/vnd.google-apps.document', PDF: 'application/pdf', PLAIN_TEXT: 'text/plain' },
-    HtmlService: { createHtmlOutputFromFile: (n) => {
-      const o = { file: n, setTitle: () => o, addMetaTag: () => o };
+    HtmlService: { XFrameOptionsMode: { ALLOWALL: 'ALLOWALL', DEFAULT: 'DEFAULT' }, createHtmlOutputFromFile: (n) => {
+      const o = { file: n, setTitle: (t) => { o.title = t; return o; }, addMetaTag: () => o, setXFrameOptionsMode: (m) => { o.xframe = m; return o; } };
       return o;
     } },
   };
@@ -357,7 +363,7 @@ function createGas({ source = 'src' } = {}) {
   }
   // ล้าง cache ค่าตั้งค่าระหว่างการเรียกแต่ละครั้ง (GAS จริงเริ่มใหม่ทุก execution)
   const run = (code) => vm.runInContext(`settingsCache_ = null; ${code}`, ctx);
-  return { ctx, ss, props, onedrive, gdrive, triggers, driveFiles, run, convertCalls, cache, listSheets, listCopies };
+  return { ctx, ss, props, onedrive, gdrive, triggers, driveFiles, run, convertCalls, cache, listSheets, listCopies, mails };
 }
 
 module.exports = { createGas, FakeBlob };

@@ -23,6 +23,13 @@ function setup() {
     sheet.setFrozenRows(1);
   });
 
+  // sheet Requests: ช่อง status เป็นรายการให้เลือก
+  const req = ss.getSheetByName('Requests');
+  if (req && SpreadsheetApp.newDataValidation) {
+    req.getRange(2, SCHEMA.Requests.indexOf('status') + 1, req.getMaxRows() - 1, 1)
+      .setDataValidation(SpreadsheetApp.newDataValidation().requireValueInList(REQUEST_STATUSES, true).build());
+  }
+
   const settings = ss.getSheetByName('Settings');
   const keys = settings.getLastRow() > 1 ? settings.getRange(2, 1, settings.getLastRow() - 1, 1).getValues().map((r) => String(r[0])) : [];
   const missing = DEFAULT_SETTINGS.filter(([k]) => !keys.includes(k));

@@ -37,7 +37,7 @@ function indexDocs(g, token) {
 
 test('setup สร้าง sheet, โฟลเดอร์ Drive และ trigger และรันซ้ำได้', () => {
   const g = install();
-  assert.deepStrictEqual(g.ss.getSheets().map((s) => s.getName()).sort(), ['Files', 'Logs', 'SearchLog', 'Settings']);
+  assert.deepStrictEqual(g.ss.getSheets().map((s) => s.getName()).sort(), ['Files', 'Logs', 'Requests', 'SearchLog', 'Settings']);
   for (const k of ['DRIVE_ROOT_ID', 'TEXT_FOLDER_ID', 'INDEX_FOLDER_ID', 'TMP_FOLDER_ID']) assert.ok(g.props.get(k), k);
   g.run('setup()');
   assert.strictEqual(g.triggers.filter((t) => t.fn === 'runScheduled').length, 1);

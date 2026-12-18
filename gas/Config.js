@@ -22,6 +22,8 @@ const SCHEMA = {
     'status', 'indexed_key', 'text_file_id', 'text_chars', 'attempts', 'last_error', 'first_seen_at', 'indexed_at'],
   Settings: ['key', 'value', 'description'],
   SearchLog: ['time', 'query', 'results'],
+  Requests: ['id', 'created_at', 'kind', 'status', 'requester', 'department', 'contact', 'project', 'doc_type', 'rev',
+    'urgency', 'need_by', 'detail', 'query', 'handled_by', 'reply', 'file_link', 'updated_at'],
   Logs: ['time', 'level', 'message'],
 };
 
@@ -33,6 +35,7 @@ const DEFAULT_SETTINGS = [
   ['max_file_mb', '40', 'ไฟล์ใหญ่กว่านี้ (MB) ไม่แตกเนื้อหา ค้นได้จากชื่อเท่านั้น'],
   ['max_text_chars', '20000', 'จำนวนตัวอักษรของเนื้อหาต่อไฟล์ที่ใส่ใน search index'],
   ['site_title', 'SearchDocSystem', 'ชื่อที่แสดงบนหน้าเว็บค้นหา เช่น Control Drawings'],
+  ['request_notify_emails', '', 'อีเมลที่รับแจ้งเมื่อมีคำขอแบบจากหน้าเว็บ (คั่นด้วย ,) — เว้นว่าง = ไม่ส่งอีเมล ดูคำขอใน sheet Requests'],
   ['hidden_folder_prefix', '_', 'โฟลเดอร์ที่ชื่อขึ้นต้นด้วยตัวนี้ (เช่น _DocPortal) ไม่แสดงในหน้าเว็บ — เว้นว่าง = แสดงทุกโฟลเดอร์'],
 ];
 
@@ -77,6 +80,7 @@ function getSettings_() {
     maxTextChars: Number(raw.max_text_chars) || 20000,
     siteTitle: raw.site_title || APP_NAME,
     hiddenFolderPrefix: raw.hidden_folder_prefix || '',
+    requestNotifyEmails: raw.request_notify_emails || '',
   };
   return settingsCache_;
 }

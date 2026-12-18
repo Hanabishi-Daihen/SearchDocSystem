@@ -13,7 +13,8 @@ function onOpen() {
     .addItem('ลองแตกข้อความไฟล์ที่ล้มเหลวใหม่', 'menuRetryFailed')
     .addSubMenu(ui.createMenu('ทดสอบ')
       .addItem('เชื่อมต่อแหล่งเอกสาร', 'menuTestConnection')
-      .addItem('แตกข้อความ (OCR) ไฟล์แรก', 'menuTestExtract'))
+      .addItem('แตกข้อความ (OCR) ไฟล์แรก', 'menuTestExtract')
+      .addItem('ส่งอีเมลถึง Admin', 'menuTestEmail'))
     .addToUi();
 }
 
@@ -30,6 +31,7 @@ function runMenu_(title, fn) {
 function menuInstall() { runMenu_('ติดตั้งระบบ', () => setup()); }
 function menuTestConnection() { runMenu_('ทดสอบเชื่อมต่อแหล่งเอกสาร', () => testConnection()); }
 function menuTestExtract() { runMenu_('ทดสอบแตกข้อความ', () => testExtract()); }
+function menuTestEmail() { runMenu_('ทดสอบส่งอีเมลถึง Admin', () => testAdminEmail()); }
 
 function menuSync() {
   runMenu_('Sync', () => {

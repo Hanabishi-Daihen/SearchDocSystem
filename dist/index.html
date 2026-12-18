@@ -1045,6 +1045,7 @@ function renderRequest() {
   } else if (r.sent) {
     body = `<div class="done"><div class="ok"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="m5 12 5 5 9-10"/></svg></div>
       <h3>ส่งคำขอแล้ว</h3><p class="sub" style="margin:0 0 12px">เลขที่คำขอ <span class="rid">${esc(r.sent)}</span></p>
+      ${r.mailFailed ? '<p class="sub" style="color:var(--error)">บันทึกคำขอแล้ว แต่ระบบส่งอีเมลแจ้ง Admin ไม่สำเร็จ — กรุณาแจ้ง Admin โดยตรงพร้อมเลขที่คำขอนี้</p>' : ''}
       <p class="sub">ผู้ดูแลจะได้รับแจ้งและอัปเดตสถานะ ดูได้ที่แท็บ “คำขอของฉัน”</p></div>`;
     foot = `<span class="note"></span><button class="btn btn-secondary" data-rtab="mine">ดูคำขอของฉัน</button><button class="btn btn-primary" data-rnew="1">ส่งคำขออื่น</button>`;
   } else {
@@ -1120,7 +1121,7 @@ async function submitRequestForm() {
     const list = [{ id: res.id, kind: data.kind === 'report' ? 'แจ้งปัญหาแบบ' : 'ขอแบบ', project: data.project, doc_type: data.doc_type,
       status: 'ใหม่', created: new Date().toISOString() }].concat(myRequests()).slice(0, 30);
     safeStore('localStorage', (s) => s.setItem(MY_REQ_KEY, JSON.stringify(list)));
-    r.sent = res.id; r.busy = false; r.error = '';
+    r.sent = res.id; r.busy = false; r.error = ''; r.mailFailed = !!res.mailFailed;
     updateReqBadge();
   } catch (err) {
     r.busy = false;

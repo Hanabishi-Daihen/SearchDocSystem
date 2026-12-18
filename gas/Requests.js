@@ -66,8 +66,9 @@ function submitRequest(token, form) {
   } finally {
     lock.releaseLock();
   }
-  notifyRequest_(row, pick, admins);
-  return { id };
+  const mail = notifyRequest_(row, pick, admins);
+  // บอกหน้าเว็บว่าแจ้ง Admin ทางอีเมลสำเร็จไหม (ไม่ส่งรายละเอียด error ไปหน้าเว็บ — ดูใน sheet Logs)
+  return { id, notified: mail.sent, mailFailed: mail.failed.length > 0 || !admins.length };
 }
 
 function getMyRequests(token, ids) {
@@ -189,8 +190,14 @@ function adminUpdateRequest(auth, update) {
 
 // ---------- อีเมลถึง Admin ----------
 
+/** ส่งอีเมลถึง Admin ที่เลือก → { sent, failed: [{ email, error }] } */
 function notifyRequest_(row, to, admins) {
-  if (!to.length) return;
+  const result = { sent: 0, failed: [] };
+  if (!to.length) {
+    log_('WARN', `คำขอ ${row.id}: ยังไม่ได้ตั้ง request_admins ใน Settings — ไม่ได้ส่งอีเมลถึง Admin`);
+    flushLogs_();
+    return result;
+  }
   const title = getSettings_().siteTitle;
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
   const fields = [
@@ -218,11 +225,54 @@ function notifyRequest_(row, to, admins) {
     try {
       MailApp.sendEmail({ to: admin.email, subject: `[${title}] ${row.kind}: ${row.project || row.doc_type || row.id}${row.urgency === 'ด่วน' ? ' (ด่วน)' : ''}`,
         body: text, htmlBody: html, name: title });
+      result.sent++;
     } catch (err) {
-      log_('WARN', `ส่งอีเมลแจ้งคำขอ ${row.id} ถึง ${admin.email} ไม่สำเร็จ: ${err.message}`);
+      result.failed.push({ email: admin.email, error: err.message });
+      log_('WARN', `ส่งอีเมลแจ้งคำขอ ${row.id} ถึง ${admin.email} ไม่สำเร็จ: ${mailErrorHint_(err.message)}`);
     }
   });
+  if (result.sent) log_('INFO', `คำขอ ${row.id}: ส่งอีเมลถึง Admin ${result.sent} คน`);
   flushLogs_();
+  return result;
+}
+
+/** ข้อความ error ของ MailApp + วิธีแก้ */
+function mailErrorHint_(message) {
+  const m = String(message || '');
+  if (/permission|script\.send_mail|authori[sz]/i.test(m)) {
+    return `${m} → Script ยังไม่ได้รับสิทธิ์ส่งอีเมล: วางไฟล์ appsscript.json ใหม่จาก dist/ (มี script.send_mail) ` +
+      'แล้วรันเมนู "ทดสอบ → ส่งอีเมลถึง Admin" กดอนุญาต จากนั้น Deploy → Manage deployments → New version';
+  }
+  if (/limit|quota|too many/i.test(m)) return `${m} → ส่งอีเมลเกินโควตาวันนี้ของบัญชีที่ติดตั้ง Script (Gmail ~100 ผู้รับ/วัน) ลองใหม่พรุ่งนี้`;
+  if (/invalid email/i.test(m)) return `${m} → ตรวจอีเมลใน Settings → request_admins`;
+  return m;
+}
+
+/** เมนู "ทดสอบ → ส่งอีเมลถึง Admin": ส่งอีเมลทดสอบถึง Admin ทุกคน แล้วรายงานผลรายคน (ใช้ขอสิทธิ์ส่งอีเมลครั้งแรกด้วย) */
+function testAdminEmail() {
+  requireOwner_();
+  const admins = requestAdmins_();
+  if (!admins.length) throw new Error('ยังไม่ได้ตั้ง Admin: sheet Settings → request_admins ใส่อีเมลคั่นด้วย ,');
+  const lines = [];
+  let quota = null;
+  try { quota = MailApp.getRemainingDailyQuota(); } catch (err) { throw new Error(mailErrorHint_(err.message)); }
+  const url = webAppUrl_();
+  lines.push(`ส่งอีเมลได้อีก ${quota} ผู้รับวันนี้ · ลิงก์เว็บแอป: ${url || '⚠️ ยังไม่ได้ Deploy (ปุ่มรับทราบในอีเมลจะใช้ไม่ได้)'}`, '');
+  const title = getSettings_().siteTitle;
+  admins.forEach((a) => {
+    try {
+      MailApp.sendEmail({ to: a.email, subject: `[${title}] ทดสอบอีเมลแจ้งคำขอแบบ`, name: title,
+        body: `อีเมลทดสอบจาก ${title}
+ถ้าได้รับอีเมลนี้ แปลว่าระบบส่งคำขอแบบถึงคุณได้แล้ว` + (url ? `
+
+หน้าเว็บ: ${url}` : '') });
+      lines.push(`✅ ${a.email}`);
+    } catch (err) {
+      lines.push(`❌ ${a.email} — ${mailErrorHint_(err.message)}`);
+    }
+  });
+  lines.push('', 'ถ้า ✅ แต่ไม่ได้รับ: ดูในโฟลเดอร์ Junk / Quarantine ของ Outlook หรือให้ IT อนุญาตผู้ส่งนี้');
+  return lines.join('\n');
 }
 
 // ---------- หน้าจัดการคำขอ (เปิดจากอีเมล) ----------

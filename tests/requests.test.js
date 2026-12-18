@@ -124,3 +124,26 @@ test('sheet Requests รุ่นเดิม (ไม่มีคอลัมน
   g.run('setup()');
   assert.strictEqual(sh.cell(1, old.length + 1), 'assigned_to');
 });
+
+test('ส่งอีเมลถึง Admin ไม่สำเร็จ: บอกหน้าเว็บ, บันทึก Logs พร้อมวิธีแก้, เมนูทดสอบรายงานรายคน', () => {
+  const g = install();
+  const base = { project: 'PP1', doc_type: 'x', requester: 'a', contact: 'b' };
+  // ยังไม่ได้ตั้ง Admin
+  let r = g.run(`submitRequest('', ${JSON.stringify(base)})`);
+  assert.strictEqual(r.mailFailed, true);
+  assert.throws(() => g.run('testAdminEmail()'), /request_admins/);
+
+  setSetting(g, 'request_admins', 'a1@daihen.co.th,a2@daihen.co.th');
+  r = g.run(`submitRequest('', ${JSON.stringify(base)})`);
+  assert.strictEqual(r.notified, 2);
+  assert.strictEqual(r.mailFailed, false);
+  assert.match(g.run('testAdminEmail()'), /ส่งอีเมลได้อีก 97[\s\S]*✅ a1@daihen\.co\.th[\s\S]*✅ a2@daihen\.co\.th/);
+
+  g.mailError.message = 'You do not have permission to call MailApp.sendEmail. Required permissions: https://www.googleapis.com/auth/script.send_mail';
+  r = g.run(`submitRequest('', ${JSON.stringify(base)})`);
+  assert.strictEqual(r.mailFailed, true);
+  assert.strictEqual(r.notified, 0);
+  const logs = g.ss.getSheetByName('Logs').data.map((x) => x.join(' ')).join('\n');
+  assert.match(logs, /ไม่สำเร็จ[\s\S]*appsscript\.json/);
+  assert.throws(() => g.run('testAdminEmail()'), /appsscript\.json/);
+});

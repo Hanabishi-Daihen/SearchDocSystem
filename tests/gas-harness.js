@@ -209,6 +209,7 @@ function createGas({ source = 'src' } = {}) {
     text.split('\n').map((l) => l.split(',')) }) }] });
   const triggers = [];
   const mails = [];
+  const mailError = { message: '' }; // ตั้งข้อความเพื่อจำลอง MailApp ล้มเหลว
   const onedrive = new FakeOneDrive();
   const gdrive = new FakeGDrive();
   const nativeText = (id) => { const it = gdrive.items.get(id); return it && gdrive.isNative(it) ? it.content : null; };
@@ -253,7 +254,10 @@ function createGas({ source = 'src' } = {}) {
       getActiveSpreadsheet: () => ss,
       newDataValidation: () => { const v = { list: null }; const b = { requireValueInList: (l) => { v.list = l; return b; }, build: () => v }; return b; },
     },
-    MailApp: { sendEmail: (m) => { mails.push(m); } },
+    MailApp: {
+      sendEmail: (m) => { if (mailError.message) throw new Error(mailError.message); mails.push(m); },
+      getRemainingDailyQuota: () => { if (mailError.message) throw new Error(mailError.message); return 97; },
+    },
     SlidesApp: { openById: (id) => ({ getSlides: () => [{ getShapes: () => [
       { getText: () => ({ asString: () => (converted.has(id) ? converted.get(id) : nativeText(id)) }) }, { getText: () => { throw new Error('no text'); } }] }] }) },
     PropertiesService: { getScriptProperties: () => ({
@@ -367,7 +371,7 @@ function createGas({ source = 'src' } = {}) {
   }
   // ล้าง cache ค่าตั้งค่าระหว่างการเรียกแต่ละครั้ง (GAS จริงเริ่มใหม่ทุก execution)
   const run = (code) => vm.runInContext(`settingsCache_ = null; ${code}`, ctx);
-  return { ctx, ss, props, onedrive, gdrive, triggers, driveFiles, run, convertCalls, cache, listSheets, listCopies, mails };
+  return { ctx, ss, props, onedrive, gdrive, triggers, driveFiles, run, convertCalls, cache, listSheets, listCopies, mails, mailError };
 }
 
 module.exports = { createGas, FakeBlob };

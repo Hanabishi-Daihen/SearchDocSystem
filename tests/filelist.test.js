@@ -97,24 +97,42 @@ test('ไฟล์รายการ: ลิงก์ OneDrive แบบสั�
   assert.throws(() => h.run('testConnection()'), /ไม่มีคอลัมน์ Name และ Folder Path/);
 });
 
-test('ไฟล์รายการใน OneDrive (Anyone with the link): ดาวน์โหลดด้วย download=1 แปลงเป็น Sheet ชั่วคราว · ลิงก์ที่ต้อง login แจ้งให้เปลี่ยน', () => {
-  const LINK = 'https://daihenelectric-my.sharepoint.com/:x:/g/personal/premwit_daihen_co_th/cQoTpABC';
-  const values = [HEADER, row('MP25010-E01 Single Line Diagram Rev.B.pdf', `${SP}/Public/3 CONTROL DRAWINGS/MPxxxxx Projects/MP25010/`, '2026-12-10T00:00:00Z')];
+test('ไฟล์รายการใน OneDrive (Anyone with the link): ตาม redirect พร้อม cookie, ลองแบบ download.aspx, แจ้งเมื่อต้อง login', () => {
+  const HOST = 'https://daihenelectric-my.sharepoint.com';
+  const LINK = `${HOST}/:x:/g/personal/premwit_daihen_co_th/cQoTpABC?rtime=6QrPRatc30g`;
+  const SHORT = `${HOST}/:x:/g/personal/premwit_daihen_co_th/cQoTpABC`;
+  const DL = `${HOST}/personal/premwit_daihen_co_th/_layouts/15/download.aspx`;
+  const values = [HEADER, row('Control Drawing EDP0259.pdf', `${SP}/Public/3 CONTROL DRAWINGS/EDPxxx Projects/`, '2013-06-28T06:08:00Z')];
+  const xlsx = { code: 200, raw: 'LISTJSON:' + JSON.stringify(values),
+    headers: { 'Content-Type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'Content-Disposition': "attachment; filename*=UTF-8''DocumentLoad.xlsx" } };
+  const html = (title) => ({ code: 200, raw: `<html><head><title>${title}</title></head></html>`, headers: { 'Content-Type': 'text/html; charset=utf-8' } });
   const g = install([['x']]);
   g.props.set('FILE_LIST', LINK);
-  let mode = 'anyone';
-  g.onedrive.publicLinks = { [LINK]: () => (mode === 'anyone'
-    ? { code: 200, raw: 'LISTJSON:' + JSON.stringify(values),
-      headers: { 'Content-Type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'Content-Disposition': "attachment; filename*=UTF-8''control%20list.xlsx" } }
-    : { code: 200, raw: '<html>Sign in</html>', headers: { 'Content-Type': 'text/html; charset=utf-8' } }) };
+  let mode = 'cookie';
+  g.onedrive.publicLinks = {
+    // ลิงก์แชร์: ตั้ง cookie ผู้เยี่ยมชมแล้ว redirect (path แบบไม่มี host) ไปหน้าดาวน์โหลด
+    [SHORT]: () => (mode === 'login'
+      ? { code: 302, headers: { Location: 'https://login.microsoftonline.com/common/oauth2/authorize?x=1' } }
+      : mode === 'shareonly' ? html('Working...')
+      : { code: 302, headers: { 'Set-Cookie': ['FedAuth=guest123; path=/; secure', 'rtFa=xyz; path=/'], Location: '/personal/premwit_daihen_co_th/_layouts/15/download.aspx?UniqueId=1' } }),
+    // หน้าดาวน์โหลดให้ไฟล์เฉพาะเมื่อส่ง cookie มาด้วย
+    [DL]: (url, opts) => (mode === 'login' ? { code: 302, headers: { Location: 'https://login.microsoftonline.com/common/oauth2/authorize?x=2' } }
+      : (opts.headers && /FedAuth=guest123/.test(opts.headers.Cookie || '')) || /share=cQoTpABC/.test(url) ? xlsx : html('Sign in to your account')),
+    'https://login.microsoftonline.com/common': () => html('Sign in to your account'),
+  };
 
-  assert.match(g.run('testConnection()'), /อ่านไฟล์รายการ "control list\.xlsx" ได้[\s\S]*พบ 1 ไฟล์/);
-  assert.strictEqual(g.onedrive.publicRequests[0], LINK + '?download=1');
+  assert.match(g.run('testConnection()'), /อ่านไฟล์รายการ "DocumentLoad\.xlsx" ได้[\s\S]*พบ 1 ไฟล์/);
+  assert.strictEqual(g.onedrive.publicRequests[0], SHORT + '?download=1', 'ตัด ?rtime=… ออกแล้วเติม download=1');
   assert.strictEqual(g.run('syncNow()').total, 1);
-  assert.strictEqual(indexDocs(g)[0].p, 'MPxxxxx Projects/MP25010');
+  const doc = indexDocs(g)[0];
+  assert.strictEqual(doc.p, 'EDPxxx Projects', 'ไฟล์ที่อยู่ในโฟลเดอร์กลุ่มโดยตรง');
   assert.strictEqual(g.listCopies.size, 0, 'ลบ Google Sheet ชั่วคราวแล้ว');
   assert.strictEqual(g.onedrive.requests.length, 0, 'ไม่เรียก Microsoft Graph');
 
+  mode = 'shareonly'; // ?download=1 ได้หน้าเว็บ → ลอง download.aspx?share=<token>
+  assert.strictEqual(g.run('syncNow()').total, 1);
+  assert.ok(g.onedrive.publicRequests.includes(`${DL}?share=cQoTpABC`));
+
   mode = 'login';
-  assert.throws(() => g.run('syncNow()'), /Anyone with the link/);
+  assert.throws(() => g.run('syncNow()'), /ต้อง login[\s\S]*Anyone with the link/);
 });

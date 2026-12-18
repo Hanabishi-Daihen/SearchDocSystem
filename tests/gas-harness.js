@@ -113,13 +113,13 @@ class FakeOneDrive {
     }
     return j;
   }
-  handle(url) {
+  handle(url, opts) {
     let m;
-    if (url.includes('login.microsoftonline.com')) return { code: 200, body: { access_token: 'tok', expires_in: 3600 } };
-    if (this.publicLinks) { // ไฟล์ที่แชร์แบบ Anyone with the link (ดาวน์โหลดได้โดยไม่ login)
+    if (this.publicLinks) { // ลิงก์แชร์ OneDrive / หน้าเว็บที่ไม่ใช่ Graph (จำลอง redirect + cookie)
       const hit = Object.keys(this.publicLinks).find((k) => url.startsWith(k));
-      if (hit) { this.publicRequests = (this.publicRequests || []).concat(url); return this.publicLinks[hit](url); }
+      if (hit) { this.publicRequests = (this.publicRequests || []).concat(url); return this.publicLinks[hit](url, opts || {}); }
     }
+    if (url.includes('login.microsoftonline.com')) return { code: 200, body: { access_token: 'tok', expires_in: 3600 } };
     this.requests.push(url);
     const notFound = { code: 404, body: { error: { message: 'itemNotFound' } } };
     if (url.includes('/shares/')) return { code: 200, body: this.toJson(this.items.get('ROOT')) };
@@ -282,7 +282,7 @@ function createGas({ source = 'src' } = {}) {
     },
     UrlFetchApp: {
       fetch: (url, opts = {}) => {
-        const r = onedrive.handle(url);
+        const r = onedrive.handle(url, opts);
         if (r.code === 302 && opts.followRedirects !== false) return ctx.UrlFetchApp.fetch(r.headers.Location);
         const body = r.raw !== undefined ? r.raw : JSON.stringify(r.body || {});
         return {

@@ -63,28 +63,61 @@ function isOneDriveListLink_() {
 }
 
 /**
- * ดาวน์โหลดไฟล์รายการจากลิงก์แชร์ OneDrive แบบ "Anyone with the link" (เติม download=1)
- * ลิงก์แบบ "People in <บริษัท>" ต้อง login → ได้หน้า HTML กลับมา จึงแจ้งให้เปลี่ยนชนิดลิงก์
+ * ดาวน์โหลดไฟล์รายการจากลิงก์แชร์ OneDrive แบบ "Anyone with the link"
+ * SharePoint ส่งต่อ (redirect) หลายชั้นและแนบ cookie สิทธิ์ผู้เยี่ยมชมไว้ — UrlFetchApp ไม่ส่ง cookie ต่อให้เอง
+ * จึงตาม redirect ด้วยตัวเองพร้อม cookie และลอง 2 รูปแบบ: <ลิงก์>?download=1 และ /_layouts/15/download.aspx?share=<token>
  */
 function downloadOneDriveList_() {
   const link = String(props_().getProperty('FILE_LIST') || '').trim().replace(/#.*$/, '');
-  const url = /[?&]download=1\b/.test(link) ? link : link + (link.indexOf('?') < 0 ? '?' : '&') + 'download=1';
-  const res = UrlFetchApp.fetch(url, { muteHttpExceptions: true, followRedirects: true });
-  const headers = res.getHeaders() || {};
-  const header = (name) => {
-    const k = Object.keys(headers).find((h) => h.toLowerCase() === name);
-    return k ? String(headers[k]) : '';
-  };
-  const type = header('content-type');
-  if (res.getResponseCode() !== 200 || /text\/html/i.test(type)) {
-    throw new Error(`ดาวน์โหลดไฟล์รายการจาก OneDrive ไม่ได้ (HTTP ${res.getResponseCode()}) — ลิงก์ไฟล์ Excel ต้องแชร์แบบ ` +
-      '"Anyone with the link · Can view" (ระบบเปิดลิงก์โดยไม่ login) หรือย้ายไฟล์ไปไว้ใน Google Drive');
+  const base = link.replace(/[?].*$/, '');
+  const urls = [base + '?download=1'];
+  const m = base.match(/^(https:\/\/[^/]+)\/:[a-z]:\/[a-z]\/((?:personal|sites|teams)\/[^/]+)\/([^/?#]+)$/i);
+  if (m) urls.push(`${m[1]}/${m[2]}/_layouts/15/download.aspx?share=${m[3]}`);
+  let fail;
+  for (const url of urls) {
+    const r = fetchFollowingCookies_(url);
+    if (r.code === 200 && !/text\/html/i.test(r.headers['content-type'] || '')) {
+      const disp = r.headers['content-disposition'] || '';
+      let name = 'file-list.xlsx';
+      const n = disp.match(/filename\*=UTF-8''([^;]+)/i) || disp.match(/filename="?([^";]+)"?/i);
+      if (n) { try { name = decodeURIComponent(n[1]); } catch (e) { name = n[1]; } }
+      return r.res.getBlob().setName(name);
+    }
+    if (!fail) fail = r;
   }
-  const disp = header('content-disposition');
-  let name = 'file-list.xlsx';
-  const m = disp.match(/filename\*=UTF-8''([^;]+)/i) || disp.match(/filename="?([^";]+)"?/i);
-  if (m) { try { name = decodeURIComponent(m[1]); } catch (e) { name = m[1]; } }
-  return res.getBlob().setName(name);
+  const body = fail.res.getContentText ? String(fail.res.getContentText()).slice(0, 20000) : '';
+  const needLogin = /login\.microsoftonline\.com|login\.live\.com/i.test(fail.url + ' ' + body);
+  const title = (body.match(/<title[^>]*>([^<]*)<\/title>/i) || [])[1] || '';
+  throw new Error(needLogin
+    ? 'ลิงก์ไฟล์ Excel ต้อง login จึงจะเปิดได้ — เปลี่ยนการแชร์ไฟล์นี้เป็น "Anyone with the link · Can view" ' +
+      '(ตรวจได้โดยเปิดลิงก์ในหน้าต่าง Incognito ต้องไม่ถูกถามให้ login) หรือย้ายไฟล์ไปไว้ใน Google Drive'
+    : `ดาวน์โหลดไฟล์รายการจาก OneDrive ไม่ได้ — ได้หน้าเว็บแทนไฟล์ (HTTP ${fail.code}, ${fail.url.replace(/[?].*$/, '')}` +
+      `${title ? ', "' + title.trim() + '"' : ''}) · ตรวจว่าลิงก์เป็น "Anyone with the link · Can view" หรือย้ายไฟล์ไปไว้ใน Google Drive`);
+}
+
+/** GET ที่ตาม redirect เองพร้อมส่ง cookie ที่ได้รับต่อไปทุกชั้น → { res, code, headers (ตัวเล็ก), url } */
+function fetchFollowingCookies_(url) {
+  const cookies = {};
+  for (let hop = 0; hop < 10; hop++) {
+    const cookie = Object.keys(cookies).map((k) => `${k}=${cookies[k]}`).join('; ');
+    const res = UrlFetchApp.fetch(url, { muteHttpExceptions: true, followRedirects: false, headers: cookie ? { Cookie: cookie } : {} });
+    const raw = (res.getAllHeaders ? res.getAllHeaders() : res.getHeaders()) || {};
+    const headers = {};
+    Object.keys(raw).forEach((k) => { headers[k.toLowerCase()] = raw[k]; });
+    [].concat(headers['set-cookie'] || []).forEach((sc) => {
+      const c = String(sc).match(/^\s*([^=;\s]+)=([^;]*)/);
+      if (c) cookies[c[1]] = c[2];
+    });
+    const code = res.getResponseCode();
+    const location = [].concat(headers.location || [])[0];
+    if (code >= 300 && code < 400 && location) {
+      url = /^https?:\/\//i.test(location) ? location : url.match(/^https?:\/\/[^/]+/i)[0] + (location.charAt(0) === '/' ? '' : '/') + location;
+      continue;
+    }
+    Object.keys(headers).forEach((k) => { headers[k] = [].concat(headers[k]).join(', '); });
+    return { res, code, headers, url };
+  }
+  throw new Error('ลิงก์ไฟล์รายการ redirect วนหลายชั้นเกินไป');
 }
 
 function getListFileMeta_() {

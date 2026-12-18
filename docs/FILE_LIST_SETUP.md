@@ -78,7 +78,8 @@ Excel บนเครื่อง (Power Query ใช้บัญชีบริ
 | `ไม่มีคอลัมน์ Name และ Folder Path` | ตอนลบคอลัมน์ในข้อ 1.6 ต้องเก็บ Name และ Folder Path ไว้ (ห้ามเปลี่ยนชื่อหัวคอลัมน์) |
 | `ไม่พบไฟล์ใต้โฟลเดอร์นี้` | Folder Path ในไฟล์ต้องมีชื่อ `3 CONTROL DRAWINGS` — ตรวจตัวกรองในข้อ 1.6 |
 | Excel ถาม login ทุกครั้งที่ Refresh / Refresh ไม่ผ่าน | Data → Get Data → Data Source Settings → เลือก URL → Edit Permissions → Organizational account → Sign in ใหม่ |
-| `ดาวน์โหลดไฟล์รายการจาก OneDrive ไม่ได้` | ลิงก์ไฟล์ Excel ต้องเป็น **Anyone with the link · Can view** — ตรวจด้วยหน้าต่าง Incognito หรือย้ายไฟล์ไป Google Drive |
+| `ลิงก์ไฟล์ Excel ต้อง login จึงจะเปิดได้` | การแชร์ไฟล์ Excel ยังเป็น "People in …" — เปลี่ยนเป็น **Anyone with the link · Can view** (ตรวจด้วยหน้าต่าง Incognito) หรือย้ายไฟล์ไป Google Drive |
+| `ดาวน์โหลดไฟล์รายการจาก OneDrive ไม่ได้ — ได้หน้าเว็บแทนไฟล์` | ลิงก์เป็น Anyone แล้วแต่ SharePoint ยังไม่ส่งไฟล์ — ส่งข้อความ error ทั้งหมด (มีชื่อหน้าเว็บ) ให้ผู้ดูแลระบบ หรือใช้ Google Drive แทน |
 | เปิดดู/ดาวน์โหลดจากหน้าเว็บแล้วเข้าไม่ได้ | ผู้ใช้ต้องมีสิทธิ์ในลิงก์ Can view ของโฟลเดอร์ (ดู [OPTION_C_ONEDRIVE_ONLY.md](OPTION_C_ONEDRIVE_ONLY.md)) |
 
 > ภายหลังถ้าได้ App จาก IT: ลบค่า "ลิงก์ไฟล์รายการ" (พิมพ์ `-`) แล้วใส่ Tenant / Client ID / Secret — ระบบจะดึงรายการจาก OneDrive เองอัตโนมัติ และค้นเนื้อหาใน PDF ได้ หน้าเว็บเหมือนเดิม

@@ -116,6 +116,10 @@ class FakeOneDrive {
   handle(url) {
     let m;
     if (url.includes('login.microsoftonline.com')) return { code: 200, body: { access_token: 'tok', expires_in: 3600 } };
+    if (this.publicLinks) { // ไฟล์ที่แชร์แบบ Anyone with the link (ดาวน์โหลดได้โดยไม่ login)
+      const hit = Object.keys(this.publicLinks).find((k) => url.startsWith(k));
+      if (hit) { this.publicRequests = (this.publicRequests || []).concat(url); return this.publicLinks[hit](url); }
+    }
     this.requests.push(url);
     const notFound = { code: 404, body: { error: { message: 'itemNotFound' } } };
     if (url.includes('/shares/')) return { code: 200, body: this.toJson(this.items.get('ROOT')) };
@@ -308,6 +312,11 @@ function createGas({ source = 'src' } = {}) {
     Drive: { Files: {
       create: (meta, blob, opts) => {
         const content = blob.getDataAsString();
+        if (content.startsWith('LISTJSON:')) { // ไฟล์รายการ xlsx จำลอง (แถวเป็น JSON) → Google Sheet ชั่วคราว
+          const nid = 'C' + (++idSeq);
+          listCopies.set(nid, JSON.parse(content.slice(9)));
+          return { id: nid };
+        }
         if (content.startsWith('FAIL')) throw new Error('conversion failed');
         const id = 'G' + (++idSeq);
         converted.set(id, (opts && opts.ocrLanguage ? `OCR(${opts.ocrLanguage}) ` : '') + content);

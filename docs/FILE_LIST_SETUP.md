@@ -4,7 +4,7 @@
 
 ```
 Excel บนเครื่อง (Power Query ใช้บัญชีบริษัทของคุณเอง)
-   └─ รายการไฟล์ใน 3 CONTROL DRAWINGS → บันทึกเป็น .xlsx → อัปโหลดขึ้น Google Drive
+   └─ รายการไฟล์ใน 3 CONTROL DRAWINGS → บันทึกเป็น .xlsx ใน OneDrive (หรือ Google Drive)
         └─ Apps Script อ่านไฟล์นี้ทุกรอบ sync → หน้าเว็บค้นหา
               └─ ผู้ใช้กด เปิดดู / ดาวน์โหลด → ไปที่ไฟล์จริงใน OneDrive (ลิงก์ Can view)
 ```
@@ -14,7 +14,7 @@ Excel บนเครื่อง (Power Query ใช้บัญชีบริ
 | ต้องมี | Excel บนเครื่อง (Microsoft 365 / 2016 ขึ้นไป — Excel บนเว็บสร้างไฟล์นี้ไม่ได้) · บัญชี Google ที่ติดตั้งระบบ |
 | ไม่ต้องมี | App ใน Entra ID, CMD, PowerShell, โปรแกรมเพิ่ม |
 | ค้นได้จาก | ชื่อไฟล์, ชื่อโฟลเดอร์ (เลขโปรเจกต์), Rev — **ไม่ค้นเนื้อหาในไฟล์** |
-| อัปเดตข้อมูล | ด้วยมือ: เปิด Excel → Refresh → อัปโหลด (เช่น สัปดาห์ละครั้ง หรือเมื่อมีแบบใหม่) |
+| อัปเดตข้อมูล | ด้วยมือ: เปิด Excel → Refresh All (ไฟล์ใน OneDrive บันทึกเองด้วย AutoSave) — เช่น สัปดาห์ละครั้ง หรือเมื่อมีแบบใหม่ |
 
 ---
 
@@ -39,24 +39,34 @@ Excel บนเครื่อง (Power Query ใช้บัญชีบริ
 
 ## 2. ให้ระบบใช้ไฟล์นี้
 
-1. อัปโหลด `control-drawings-list.xlsx` ขึ้น **Google Drive ของบัญชีที่ติดตั้งระบบ** (ที่ไหนก็ได้ ไม่ต้องแชร์ให้ใคร)
-2. คลิกขวาไฟล์ → **Share → Copy link**
-3. Google Sheet ของระบบ → เมนู **🔎 SearchDocSystem → 2. ตั้งค่า**
-   | ช่อง | ใส่ |
-   |---|---|
-   | แหล่งเอกสาร | ลิงก์โฟลเดอร์ OneDrive ที่มี `id=/personal/...` (ลิงก์ `/:f:/r/...onedrive.aspx?id=...` ที่ใช้อยู่ได้เลย) |
-   | ลิงก์ไฟล์รายการ | ลิงก์ไฟล์ xlsx จากข้อ 2 |
-   | Tenant / Client ID / Client secret | **เว้นว่าง** |
-4. เมนู **ทดสอบ → เชื่อมต่อแหล่งเอกสาร** → ต้องขึ้น `✅ อ่านไฟล์รายการ "…" ได้` และจำนวนไฟล์
-5. เมนู **Sync ตอนนี้** → เปิดหน้าเว็บ (เมนู 3)
-6. (แนะนำ) sheet **Settings** → `site_title` = `Control Drawings`
+เลือกที่เก็บไฟล์รายการ แบบใดแบบหนึ่ง:
+
+| | **A. OneDrive (แนะนำ — อัปเดตง่าย)** | B. Google Drive |
+|---|---|---|
+| เก็บไฟล์ | บันทึก `.xlsx` ไว้ใน OneDrive ของคุณ (ที่ไหนก็ได้ **นอก** `3 CONTROL DRAWINGS`) | อัปโหลด `.xlsx` ขึ้น Google Drive ของบัญชีที่ติดตั้งระบบ |
+| ลิงก์ | คลิกขวาไฟล์ → Share → ⚙ → **Anyone with the link · Can view** → Copy link | คลิกขวา → Share → Copy link (ไม่ต้องแชร์ให้ใคร) |
+| อัปเดต | เปิดไฟล์ด้วย Excel บนเครื่อง → **Data → Refresh All** → AutoSave บันทึกให้เอง | Refresh → บันทึก → Google Drive: คลิกขวาไฟล์ → **File information → Manage versions → Upload new version** |
+| ข้อควรรู้ | ต้องเป็นลิงก์ **Anyone** เพราะระบบเปิดลิงก์โดยไม่ login — ลิงก์ "People in Daihen Electric" ใช้ไม่ได้ · ไฟล์นี้มีแค่ **ชื่อไฟล์และโฟลเดอร์** ไม่มีตัวแบบ แต่ถ้าลิงก์หลุด คนนอกจะเห็นรายชื่อแบบ/เลขโปรเจกต์ | ไม่มีลิงก์สาธารณะ |
+
+> ตรวจลิงก์แบบ A: เปิดลิงก์ในหน้าต่าง Incognito (ไม่ login) → ต้องเห็นหรือดาวน์โหลดไฟล์ได้ทันที ถ้าถูกพาไปหน้า login ระบบก็อ่านไม่ได้
+> ไฟล์รายการแชร์แบบ Anyone ได้ แต่โฟลเดอร์ `3 CONTROL DRAWINGS` ยังควรเป็น "People in Daihen Electric · Can view" ตามเดิม
+
+จากนั้น Google Sheet ของระบบ → เมนู **🔎 SearchDocSystem → 2. ตั้งค่า**
+
+| ช่อง | ใส่ |
+|---|---|
+| แหล่งเอกสาร | ลิงก์โฟลเดอร์ OneDrive ที่มี `id=/personal/...` (ลิงก์ `/:f:/r/...onedrive.aspx?id=...` ที่ใช้อยู่ได้เลย) |
+| ลิงก์ไฟล์รายการ | ลิงก์ไฟล์ Excel จากตารางด้านบน (OneDrive `/:x:/...` หรือ Google Drive) |
+| Tenant / Client ID / Client secret | **เว้นว่าง** |
+
+1. เมนู **ทดสอบ → เชื่อมต่อแหล่งเอกสาร** → ต้องขึ้น `✅ อ่านไฟล์รายการ "…" ได้` และจำนวนไฟล์
+2. เมนู **Sync ตอนนี้** → เปิดหน้าเว็บ (เมนู 3)
+3. (แนะนำ) sheet **Settings** → `site_title` = `Control Drawings`
 
 ## 3. อัปเดตเมื่อมีแบบใหม่
 
-1. เปิด `control-drawings-list.xlsx` → **Data → Refresh All** → บันทึก
-2. Google Drive → คลิกขวาไฟล์เดิม → **File information → Manage versions → Upload new version** → เลือกไฟล์ที่บันทึก
-   (ใช้ "Upload new version" เพื่อให้ลิงก์เดิมใช้ได้ — ถ้าอัปโหลดเป็นไฟล์ใหม่ ต้องใส่ลิงก์ใหม่ในเมนูตั้งค่า)
-3. รอรอบ sync ถัดไป (ทุก 30 นาที) หรือกด **Sync ตอนนี้**
+ทำตามแถว "อัปเดต" ในตารางข้อ 2 แล้วรอรอบ sync ถัดไป (ทุก 30 นาที) หรือกด **Sync ตอนนี้**
+(ไม่บังคับ) ให้ Excel Refresh เองทุกครั้งที่เปิดไฟล์: Data → Queries & Connections → คลิกขวา query → Properties → ติ๊ก **Refresh data when opening the file**
 
 ---
 
@@ -68,6 +78,7 @@ Excel บนเครื่อง (Power Query ใช้บัญชีบริ
 | `ไม่มีคอลัมน์ Name และ Folder Path` | ตอนลบคอลัมน์ในข้อ 1.6 ต้องเก็บ Name และ Folder Path ไว้ (ห้ามเปลี่ยนชื่อหัวคอลัมน์) |
 | `ไม่พบไฟล์ใต้โฟลเดอร์นี้` | Folder Path ในไฟล์ต้องมีชื่อ `3 CONTROL DRAWINGS` — ตรวจตัวกรองในข้อ 1.6 |
 | Excel ถาม login ทุกครั้งที่ Refresh / Refresh ไม่ผ่าน | Data → Get Data → Data Source Settings → เลือก URL → Edit Permissions → Organizational account → Sign in ใหม่ |
+| `ดาวน์โหลดไฟล์รายการจาก OneDrive ไม่ได้` | ลิงก์ไฟล์ Excel ต้องเป็น **Anyone with the link · Can view** — ตรวจด้วยหน้าต่าง Incognito หรือย้ายไฟล์ไป Google Drive |
 | เปิดดู/ดาวน์โหลดจากหน้าเว็บแล้วเข้าไม่ได้ | ผู้ใช้ต้องมีสิทธิ์ในลิงก์ Can view ของโฟลเดอร์ (ดู [OPTION_C_ONEDRIVE_ONLY.md](OPTION_C_ONEDRIVE_ONLY.md)) |
 
 > ภายหลังถ้าได้ App จาก IT: ลบค่า "ลิงก์ไฟล์รายการ" (พิมพ์ `-`) แล้วใส่ Tenant / Client ID / Secret — ระบบจะดึงรายการจาก OneDrive เองอัตโนมัติ และค้นเนื้อหาใน PDF ได้ หน้าเว็บเหมือนเดิม

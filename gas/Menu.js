@@ -66,7 +66,7 @@ function menuOpenWebApp() {
 
 const CONFIG_FIELDS = [
   { key: 'SOURCE', label: 'แหล่งเอกสาร: ลิงก์โฟลเดอร์ Google Drive (หรือลิงก์ OneDrive)', secret: false },
-  { key: 'FILE_LIST', label: 'OneDrive แบบไม่มี App จาก IT — ลิงก์ไฟล์รายการ (Excel / Google Sheet ใน Google Drive)', secret: false },
+  { key: 'FILE_LIST', label: 'OneDrive แบบไม่มี App จาก IT — ลิงก์ไฟล์รายการ Excel (OneDrive แบบ Anyone with the link หรือ Google Drive)', secret: false },
   { key: 'SITE_PASSWORD', label: 'รหัสเข้าหน้าเว็บค้นหา (ไม่บังคับ)', secret: true },
   { key: 'TENANT_ID', label: 'OneDrive เท่านั้น — Directory (tenant) ID', secret: false },
   { key: 'CLIENT_ID', label: 'OneDrive เท่านั้น — Application (client) ID', secret: false },

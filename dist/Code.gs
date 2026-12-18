@@ -382,8 +382,10 @@ function extOf_(name) {
  *
  *   SOURCE     ลิงก์โฟลเดอร์ OneDrive จากแถบที่อยู่ของ browser (มี id=/personal/.../Documents/โฟลเดอร์)
  *              ใช้สร้างลิงก์เปิดดู/ดาวน์โหลด เท่านั้น — ระบบไม่เรียก OneDrive
- *   FILE_LIST  ลิงก์ไฟล์ Excel (.xlsx) หรือ Google Sheet ใน Google Drive ที่มีรายการไฟล์
- *              สร้างด้วย Excel → Data → Get Data → From SharePoint Folder (หรือ From Folder) — ดู docs/FILE_LIST_SETUP.md
+ *   FILE_LIST  ลิงก์ไฟล์รายการที่สร้างด้วย Excel → Data → Get Data → From SharePoint Folder (หรือ From Folder)
+ *              — ไฟล์ .xlsx หรือ Google Sheet ใน Google Drive (เปิดด้วยสิทธิ์ของบัญชีที่ติดตั้ง Script)
+ *              — หรือไฟล์ .xlsx ใน OneDrive ที่แชร์แบบ "Anyone with the link · Can view" (ดาวน์โหลดผ่านลิงก์ ไม่ต้อง login)
+ *              ดู docs/FILE_LIST_SETUP.md
  *
  * คอลัมน์ที่อ่าน (ชื่อตาม Power Query): Name, Folder Path, Date modified, Extension (ไม่บังคับ), Size (ไม่บังคับ)
  * Folder Path เป็นได้ทั้ง URL ของ SharePoint หรือ path บนเครื่อง (C:\Users\...\OneDrive - ...\Public\3 CONTROL DRAWINGS\...)
@@ -430,8 +432,38 @@ function parseDriveFileId_(input) {
 
 function describeListSource_() {
   const root = oneDriveFolderFromUrl_(props_().getProperty('SOURCE'));
-  const file = getListFileMeta_();
-  return { kind: 'list', name: root.name, listName: file.name };
+  const listName = isOneDriveListLink_() ? downloadOneDriveList_().getName() : getListFileMeta_().name;
+  return { kind: 'list', name: root.name, listName };
+}
+
+/** FILE_LIST เป็นลิงก์ไฟล์ใน OneDrive / SharePoint ไหม */
+function isOneDriveListLink_() {
+  return /^https:\/\/[^/]+\.sharepoint\.com\//i.test(String(props_().getProperty('FILE_LIST') || '').trim());
+}
+
+/**
+ * ดาวน์โหลดไฟล์รายการจากลิงก์แชร์ OneDrive แบบ "Anyone with the link" (เติม download=1)
+ * ลิงก์แบบ "People in <บริษัท>" ต้อง login → ได้หน้า HTML กลับมา จึงแจ้งให้เปลี่ยนชนิดลิงก์
+ */
+function downloadOneDriveList_() {
+  const link = String(props_().getProperty('FILE_LIST') || '').trim().replace(/#.*$/, '');
+  const url = /[?&]download=1\b/.test(link) ? link : link + (link.indexOf('?') < 0 ? '?' : '&') + 'download=1';
+  const res = UrlFetchApp.fetch(url, { muteHttpExceptions: true, followRedirects: true });
+  const headers = res.getHeaders() || {};
+  const header = (name) => {
+    const k = Object.keys(headers).find((h) => h.toLowerCase() === name);
+    return k ? String(headers[k]) : '';
+  };
+  const type = header('content-type');
+  if (res.getResponseCode() !== 200 || /text\/html/i.test(type)) {
+    throw new Error(`ดาวน์โหลดไฟล์รายการจาก OneDrive ไม่ได้ (HTTP ${res.getResponseCode()}) — ลิงก์ไฟล์ Excel ต้องแชร์แบบ ` +
+      '"Anyone with the link · Can view" (ระบบเปิดลิงก์โดยไม่ login) หรือย้ายไฟล์ไปไว้ใน Google Drive');
+  }
+  const disp = header('content-disposition');
+  let name = 'file-list.xlsx';
+  const m = disp.match(/filename\*=UTF-8''([^;]+)/i) || disp.match(/filename="?([^";]+)"?/i);
+  if (m) { try { name = decodeURIComponent(m[1]); } catch (e) { name = m[1]; } }
+  return res.getBlob().setName(name);
 }
 
 function getListFileMeta_() {
@@ -446,10 +478,16 @@ function getListFileMeta_() {
 
 /** อ่านทุกแถวของ sheet แรกที่มีคอลัมน์ Name + Folder Path (xlsx แปลงเป็น Google Sheet ชั่วคราวก่อน) */
 function readListRows_() {
-  const meta = getListFileMeta_();
+  const oneDrive = isOneDriveListLink_();
+  const blob = oneDrive ? downloadOneDriveList_() : null;
+  const meta = oneDrive ? { name: blob.getName() } : getListFileMeta_();
   let tmpId = '';
   let ss;
-  if (meta.mimeType === 'application/vnd.google-apps.spreadsheet') {
+  if (oneDrive) { // แปลง xlsx ที่ดาวน์โหลดมาเป็น Google Sheet ชั่วคราว
+    tmpId = Drive.Files.create({ name: '_tmp_file_list', mimeType: 'application/vnd.google-apps.spreadsheet',
+      parents: [props_().getProperty('TMP_FOLDER_ID')].filter(Boolean) }, blob).id;
+    ss = SpreadsheetApp.openById(tmpId);
+  } else if (meta.mimeType === 'application/vnd.google-apps.spreadsheet') {
     ss = SpreadsheetApp.openById(meta.id);
   } else {
     const copy = Drive.Files.copy({ name: '_tmp_file_list', mimeType: 'application/vnd.google-apps.spreadsheet',
@@ -1251,7 +1289,7 @@ function menuOpenWebApp() {
 
 const CONFIG_FIELDS = [
   { key: 'SOURCE', label: 'แหล่งเอกสาร: ลิงก์โฟลเดอร์ Google Drive (หรือลิงก์ OneDrive)', secret: false },
-  { key: 'FILE_LIST', label: 'OneDrive แบบไม่มี App จาก IT — ลิงก์ไฟล์รายการ (Excel / Google Sheet ใน Google Drive)', secret: false },
+  { key: 'FILE_LIST', label: 'OneDrive แบบไม่มี App จาก IT — ลิงก์ไฟล์รายการ Excel (OneDrive แบบ Anyone with the link หรือ Google Drive)', secret: false },
   { key: 'SITE_PASSWORD', label: 'รหัสเข้าหน้าเว็บค้นหา (ไม่บังคับ)', secret: true },
   { key: 'TENANT_ID', label: 'OneDrive เท่านั้น — Directory (tenant) ID', secret: false },
   { key: 'CLIENT_ID', label: 'OneDrive เท่านั้น — Application (client) ID', secret: false },

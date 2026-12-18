@@ -96,3 +96,25 @@ test('ไฟล์รายการ: ลิงก์ OneDrive แบบสั�
   const h = install([['Title', 'Url'], ['a', 'b']]);
   assert.throws(() => h.run('testConnection()'), /ไม่มีคอลัมน์ Name และ Folder Path/);
 });
+
+test('ไฟล์รายการใน OneDrive (Anyone with the link): ดาวน์โหลดด้วย download=1 แปลงเป็น Sheet ชั่วคราว · ลิงก์ที่ต้อง login แจ้งให้เปลี่ยน', () => {
+  const LINK = 'https://daihenelectric-my.sharepoint.com/:x:/g/personal/premwit_daihen_co_th/cQoTpABC';
+  const values = [HEADER, row('MP25010-E01 Single Line Diagram Rev.B.pdf', `${SP}/Public/3 CONTROL DRAWINGS/MPxxxxx Projects/MP25010/`, '2026-12-10T00:00:00Z')];
+  const g = install([['x']]);
+  g.props.set('FILE_LIST', LINK);
+  let mode = 'anyone';
+  g.onedrive.publicLinks = { [LINK]: () => (mode === 'anyone'
+    ? { code: 200, raw: 'LISTJSON:' + JSON.stringify(values),
+      headers: { 'Content-Type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'Content-Disposition': "attachment; filename*=UTF-8''control%20list.xlsx" } }
+    : { code: 200, raw: '<html>Sign in</html>', headers: { 'Content-Type': 'text/html; charset=utf-8' } }) };
+
+  assert.match(g.run('testConnection()'), /อ่านไฟล์รายการ "control list\.xlsx" ได้[\s\S]*พบ 1 ไฟล์/);
+  assert.strictEqual(g.onedrive.publicRequests[0], LINK + '?download=1');
+  assert.strictEqual(g.run('syncNow()').total, 1);
+  assert.strictEqual(indexDocs(g)[0].p, 'MPxxxxx Projects/MP25010');
+  assert.strictEqual(g.listCopies.size, 0, 'ลบ Google Sheet ชั่วคราวแล้ว');
+  assert.strictEqual(g.onedrive.requests.length, 0, 'ไม่เรียก Microsoft Graph');
+
+  mode = 'login';
+  assert.throws(() => g.run('syncNow()'), /Anyone with the link/);
+});

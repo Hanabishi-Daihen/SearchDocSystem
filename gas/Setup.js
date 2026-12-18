@@ -15,7 +15,9 @@ function setup() {
     let sheet = ss.getSheetByName(name);
     if (!sheet) sheet = ss.insertSheet(name);
     const existing = sheet.getLastColumn() ? sheet.getRange(1, 1, 1, sheet.getLastColumn()).getValues()[0].map(String) : [];
-    if (existing.filter(Boolean).length && existing.slice(0, headers.length).join() !== headers.join()) {
+    const used = existing.filter(Boolean);
+    // คอลัมน์ใหม่เพิ่มต่อท้ายได้ (sheet เดิมต้องตรงกับส่วนต้นของหัวคอลัมน์)
+    if (used.length && (used.length > headers.length || used.join() !== headers.slice(0, used.length).join())) {
       throw new Error(`sheet "${name}" มีหัวคอลัมน์ไม่ตรงกับระบบ — เปลี่ยนชื่อ sheet เดิมก่อนแล้วรันใหม่`);
     }
     sheet.getRange(1, 1, 1, headers.length).setValues([headers]).setFontWeight('bold').setBackground('#efe9de');

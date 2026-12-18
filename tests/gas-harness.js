@@ -48,6 +48,7 @@ class FakeRange {
     return this;
   }
   setNumberFormat() { return this; }
+  setValue(v) { this.sheet.set(this.row, this.col, v); return this; }
   setDataValidation(v) { this.sheet.validation = v; return this; }
   setFontWeight() { return this; }
   setBackground() { return this; }
@@ -281,7 +282,8 @@ function createGas({ source = 'src' } = {}) {
       sleep() {},
       Charset: { UTF_8: 'utf8' },
       base64Encode: (b) => Buffer.from(b).toString('base64'),
-      base64EncodeWebSafe: (s) => Buffer.from(s, 'utf8').toString('base64').replace(/\+/g, '-').replace(/\//g, '_'),
+      base64EncodeWebSafe: (s) => (typeof s === 'string' ? Buffer.from(s, 'utf8') : Buffer.from(s.map((b) => b & 255))).toString('base64').replace(/\+/g, '-').replace(/\//g, '_'),
+      computeHmacSha256Signature: (v, k) => [...crypto.createHmac('sha256', k).update(v).digest()].map((b) => (b > 127 ? b - 256 : b)),
       newBlob: (data, type, name) => new FakeBlob(Buffer.from(data), type, name),
       gzip: (blob, name) => new FakeBlob(zlib.gzipSync(blob.getBytes()), 'application/x-gzip', name),
       ungzip: (blob) => new FakeBlob(zlib.gunzipSync(blob.getBytes())),
@@ -347,7 +349,9 @@ function createGas({ source = 'src' } = {}) {
     } },
     DocumentApp: { openById: (id) => ({ getBody: () => ({ getText: () => (converted.has(id) ? converted.get(id) : nativeText(id)) }) }) },
     MimeType: { GOOGLE_DOCS: 'application/vnd.google-apps.document', PDF: 'application/pdf', PLAIN_TEXT: 'text/plain' },
-    HtmlService: { XFrameOptionsMode: { ALLOWALL: 'ALLOWALL', DEFAULT: 'DEFAULT' }, createHtmlOutputFromFile: (n) => {
+    HtmlService: { XFrameOptionsMode: { ALLOWALL: 'ALLOWALL', DEFAULT: 'DEFAULT' },
+      createHtmlOutput: (html) => { const o = { html, setTitle: (t) => { o.title = t; return o; }, addMetaTag: () => o }; return o; },
+      createHtmlOutputFromFile: (n) => {
       const o = { file: n, setTitle: (t) => { o.title = t; return o; }, addMetaTag: () => o, setXFrameOptionsMode: (m) => { o.xframe = m; return o; } };
       return o;
     } },

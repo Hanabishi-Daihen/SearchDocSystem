@@ -16,8 +16,8 @@ const setSetting = (g, key, value) => {
 test('ขอแบบ: บันทึกลง sheet Requests, กันสูตร, ส่งอีเมลแจ้งผู้ดูแล, ผู้ขอดูสถานะได้', () => {
   const g = install();
   assert.ok(g.ss.getSheetByName('Requests'), 'setup สร้าง sheet Requests');
-  assert.strictEqual(JSON.stringify(g.ss.getSheetByName('Requests').validation.list.slice(0, 2)), '["ใหม่","กำลังดำเนินการ"]');
-  setSetting(g, 'request_notify_emails', 'admin@daihen.co.th');
+  assert.strictEqual(JSON.stringify(g.ss.getSheetByName('Requests').validation.list.slice(0, 2)), '["ใหม่","รับทราบแล้ว"]');
+  setSetting(g, 'request_admins', 'admin@daihen.co.th');
 
   const form = { kind: 'request', project: 'PP1062D', doc_type: 'Schematic diagram', rev: 'ล่าสุด', urgency: 'urgent',
     need_by: '2026-12-25', detail: '=HYPERLINK("x")\nบรรทัดสอง', requester: 'สมชาย', department: 'Production',
@@ -69,4 +69,58 @@ test('หน้าเว็บฝังใน iframe ได้ และ getAppI
   const out = g.run('doGet({ parameter: {} })');
   assert.strictEqual(out.xframe, 'ALLOWALL');
   assert.strictEqual(g.run('getAppInfo()').webAppUrl, 'https://script.google.com/macros/s/APP/exec');
+});
+
+test('ขอแบบถึง Admin: เลือกคนเดียว / ทุกคน, อีเมลมีปุ่มรับทราบ, กดแล้วสถานะเปลี่ยน, Admin อัปเดตต่อได้', () => {
+  const g = install();
+  setSetting(g, 'request_admins', 'a1@daihen.co.th, A2@daihen.co.th; a3@daihen.co.th');
+  const info = g.run('getAppInfo()');
+  assert.strictEqual(JSON.stringify(info.admins), '[{"id":"0","name":"a1"},{"id":"1","name":"a2"},{"id":"2","name":"a3"}]');
+  assert.doesNotMatch(JSON.stringify(info), /@daihen/, 'ไม่ส่งอีเมล Admin ไปหน้าเว็บ');
+
+  const base = { project: 'PP1062D', doc_type: 'Schematic diagram', requester: 'ผู้ขอ', contact: 'x@daihen.co.th' };
+  const one = g.run(`submitRequest('', ${JSON.stringify(Object.assign({ to: '1' }, base))})`);
+  assert.strictEqual(g.mails.length, 1);
+  assert.strictEqual(g.mails[0].to, 'a2@daihen.co.th');
+  assert.strictEqual(requests(g)[0].assigned_to, 'a2@daihen.co.th');
+  g.run(`submitRequest('', ${JSON.stringify(Object.assign({ to: 'all' }, base))})`);
+  assert.deepStrictEqual(g.mails.slice(1).map((m) => m.to), ['a1@daihen.co.th', 'a2@daihen.co.th', 'a3@daihen.co.th']);
+  assert.strictEqual(requests(g)[1].assigned_to, 'ทุกคน');
+
+  // ปุ่มรับทราบในอีเมล (ลิงก์ของ a2)
+  const link = g.mails[0].htmlBody.match(/href="([^"]*\?ack=[^"]+)"/)[1].replace(/&amp;|&#38;/g, '&');
+  const params = Object.fromEntries(link.split('?')[1].split('&').map((kv) => kv.split('=').map(decodeURIComponent)));
+  assert.strictEqual(params.ack, one.id);
+  const page = g.run(`doGet({ parameter: ${JSON.stringify(params)} })`);
+  assert.match(page.html, /รับทราบคำขอแล้ว/);
+  let row = requests(g)[0];
+  assert.strictEqual(row.status, 'รับทราบแล้ว');
+  assert.strictEqual(row.handled_by, 'a2@daihen.co.th');
+  assert.strictEqual(row.reply, 'Admin ได้รับแจ้งแล้ว จะดำเนินการโดยเร็ว');
+  const mine = g.run(`getMyRequests('', ${JSON.stringify([one.id])})`);
+  assert.strictEqual(mine[0].status, 'รับทราบแล้ว');
+  assert.match(mine[0].reply, /ได้รับแจ้งแล้ว/);
+
+  // กดซ้ำไม่ทับ · อัปเดตจากหน้าจัดการ
+  assert.doesNotMatch(g.run(`doGet({ parameter: ${JSON.stringify(params)} })`).html, /รับทราบคำขอแล้ว/);
+  const auth = { id: params.ack, a: params.a, sig: params.sig };
+  g.run(`adminUpdateRequest(${JSON.stringify(auth)}, { status: 'เสร็จแล้ว', reply: 'เพิ่มแล้ว', file_link: 'https://x/y.pdf' })`);
+  row = requests(g)[0];
+  assert.strictEqual(row.status, 'เสร็จแล้ว');
+  assert.strictEqual(row.file_link, 'https://x/y.pdf');
+  assert.throws(() => g.run(`adminUpdateRequest(${JSON.stringify(auth)}, { status: 'เสร็จแล้ว', file_link: 'javascript:alert(1)' })`), /https/);
+
+  // ลายเซ็นผิด / สลับ admin ไม่ได้
+  const bad = g.run(`doGet({ parameter: ${JSON.stringify(Object.assign({}, params, { a: '0' }))} })`);
+  assert.match(bad.html, /ลิงก์ไม่ถูกต้อง/);
+  assert.throws(() => g.run(`adminUpdateRequest(${JSON.stringify(Object.assign({}, auth, { sig: 'x' }))}, { status: 'ยกเลิก' })`), /ลิงก์ไม่ถูกต้อง/);
+});
+
+test('sheet Requests รุ่นเดิม (ไม่มีคอลัมน์ assigned_to) อัปเดตด้วยเมนูติดตั้งได้', () => {
+  const g = createGas();
+  const old = g.run('SCHEMA.Requests').slice(0, -1);
+  const sh = g.ss.insertSheet('Requests');
+  old.forEach((h, i) => sh.set(1, i + 1, h));
+  g.run('setup()');
+  assert.strictEqual(sh.cell(1, old.length + 1), 'assigned_to');
 });

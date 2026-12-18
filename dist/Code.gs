@@ -16,7 +16,8 @@
  *   TENANT_ID, CLIENT_ID, CLIENT_SECRET   App ใน Microsoft Entra ID (เฉพาะ OneDrive แบบดึงเอง)
  *   SITE_PASSWORD      (ไม่บังคับ) รหัสเข้าหน้าเว็บค้นหา — เว้นว่าง = ใครมีลิงก์เว็บก็ค้นได้
  *   SPREADSHEET_ID, DRIVE_ROOT_ID, TEXT_FOLDER_ID, INDEX_FOLDER_ID, TMP_FOLDER_ID,
- *   SOURCE_DRIVE_ID, SOURCE_ITEM_ID, SOURCE_NAME, SOURCE_WEB_URL, INDEX_MANIFEST, LAST_SYNC  — ระบบตั้งให้เอง
+ *   SOURCE_DRIVE_ID, SOURCE_ITEM_ID, SOURCE_NAME, SOURCE_WEB_URL, INDEX_MANIFEST, LAST_SYNC,
+ *   ACK_SECRET (คีย์ลายเซ็นลิงก์รับทราบคำขอในอีเมล)  — ระบบตั้งให้เอง
  */
 
 const APP_NAME = 'SearchDocSystem';
@@ -29,7 +30,7 @@ const SCHEMA = {
   Settings: ['key', 'value', 'description'],
   SearchLog: ['time', 'query', 'results'],
   Requests: ['id', 'created_at', 'kind', 'status', 'requester', 'department', 'contact', 'project', 'doc_type', 'rev',
-    'urgency', 'need_by', 'detail', 'query', 'handled_by', 'reply', 'file_link', 'updated_at'],
+    'urgency', 'need_by', 'detail', 'query', 'handled_by', 'reply', 'file_link', 'updated_at', 'assigned_to'],
   Logs: ['time', 'level', 'message'],
 };
 
@@ -41,7 +42,7 @@ const DEFAULT_SETTINGS = [
   ['max_file_mb', '40', 'ไฟล์ใหญ่กว่านี้ (MB) ไม่แตกเนื้อหา ค้นได้จากชื่อเท่านั้น'],
   ['max_text_chars', '20000', 'จำนวนตัวอักษรของเนื้อหาต่อไฟล์ที่ใส่ใน search index'],
   ['site_title', 'SearchDocSystem', 'ชื่อที่แสดงบนหน้าเว็บค้นหา เช่น Control Drawings'],
-  ['request_notify_emails', '', 'อีเมลที่รับแจ้งเมื่อมีคำขอแบบจากหน้าเว็บ (คั่นด้วย ,) — เว้นว่าง = ไม่ส่งอีเมล ดูคำขอใน sheet Requests'],
+  ['request_admins', '', 'อีเมล Admin ที่รับคำขอแบบ (คั่นด้วย ,) — ผู้ขอเลือกส่งถึงคนเดียวหรือทุกคน, Admin ได้อีเมลพร้อมปุ่มรับทราบ · เว้นว่าง = ไม่ส่งอีเมล'],
   ['hidden_folder_prefix', '_', 'โฟลเดอร์ที่ชื่อขึ้นต้นด้วยตัวนี้ (เช่น _DocPortal) ไม่แสดงในหน้าเว็บ — เว้นว่าง = แสดงทุกโฟลเดอร์'],
 ];
 
@@ -86,7 +87,7 @@ function getSettings_() {
     maxTextChars: Number(raw.max_text_chars) || 20000,
     siteTitle: raw.site_title || APP_NAME,
     hiddenFolderPrefix: raw.hidden_folder_prefix || '',
-    requestNotifyEmails: raw.request_notify_emails || '',
+    requestAdmins: raw.request_admins || raw.request_notify_emails || '', // request_notify_emails = ชื่อเดิม
   };
   return settingsCache_;
 }
@@ -1173,6 +1174,7 @@ function getAppInfo() {
     name: APP_NAME,
     title: settings.siteTitle,
     webAppUrl: webAppUrl_(),
+    admins: requestAdminChoices_(), // ชื่อ Admin ให้ผู้ขอเลือกในฟอร์มขอแบบ
     source: sourceLabel_(kind),
     sourceKind: kind,
     sourceName: props_().getProperty('SOURCE_NAME') || '',
@@ -1253,15 +1255,33 @@ function webAppUrl_() {
 // ==================== Requests.js ====================
 
 /**
- * คำขอแบบ / แจ้งปัญหาแบบ จากหน้าเว็บ → sheet "Requests" (+ อีเมลแจ้งผู้ดูแล ถ้าตั้ง request_notify_emails)
- *   submitRequest(token, form)   ส่งคำขอ → { id }
+ * คำขอแบบ / แจ้งปัญหาแบบ จากหน้าเว็บ → sheet "Requests" + อีเมลถึง Admin
+ *   submitRequest(token, form)   ส่งคำขอ (เลือกส่งถึง Admin คนเดียว หรือทุกคน) → { id }
  *   getMyRequests(token, ids)    สถานะคำขอของผู้ใช้ (หน้าเว็บเก็บเลขคำขอไว้ในเครื่อง)
- * ผู้ดูแลจัดการใน sheet: เปลี่ยน status, ใส่ reply (ข้อความถึงผู้ขอ) และ file_link (ลิงก์แบบที่เพิ่มแล้ว)
+ *   adminUpdateRequest(...)      Admin เปลี่ยนสถานะจากหน้าที่เปิดจากปุ่มในอีเมล
+ *
+ * Admin ตั้งใน sheet Settings → request_admins (อีเมลคั่นด้วย ,)
+ * อีเมลแต่ละฉบับมีลิงก์ของ Admin คนนั้น (?ack=<id>&a=<ลำดับ admin>&sig=<ลายเซ็น>) — ลายเซ็น HMAC
+ * ใช้คีย์ลับใน Script Properties (ACK_SECRET) จึงปลอมลิงก์ไม่ได้ · กดลิงก์ = รับทราบคำขอทันที
  */
 
 const REQUEST_KINDS = { request: 'ขอแบบ', report: 'แจ้งปัญหาแบบ' };
-const REQUEST_STATUSES = ['ใหม่', 'กำลังดำเนินการ', 'เสร็จแล้ว', 'ไม่พบแบบ', 'ยกเลิก'];
-const REQUEST_LIMITS = { requester: 80, department: 80, contact: 120, project: 60, doc_type: 80, rev: 30, urgency: 20, need_by: 20, detail: 2000, query: 200, file: 300 };
+const REQUEST_STATUSES = ['ใหม่', 'รับทราบแล้ว', 'กำลังดำเนินการ', 'เสร็จแล้ว', 'ไม่พบแบบ', 'ยกเลิก'];
+const ACK_REPLY = 'Admin ได้รับแจ้งแล้ว จะดำเนินการโดยเร็ว';
+const REQUEST_LIMITS = { requester: 80, department: 80, contact: 120, project: 60, doc_type: 80, rev: 30, urgency: 20, need_by: 20, detail: 2000, query: 200, file: 300, to: 10 };
+
+/** Admin ที่รับคำขอ: [{ email, name }] จาก Settings → request_admins */
+function requestAdmins_() {
+  return String(getSettings_().requestAdmins || '').split(/[,;\s]+/)
+    .map((s) => s.trim().toLowerCase()).filter((s) => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(s))
+    .filter((s, i, a) => a.indexOf(s) === i)
+    .map((email) => ({ email, name: email.split('@')[0] }));
+}
+
+/** รายชื่อ Admin สำหรับฟอร์มในหน้าเว็บ — ส่งแค่ชื่อ (ส่วนหน้า @) ไม่ส่งอีเมล */
+function requestAdminChoices_() {
+  try { return requestAdmins_().map((a, i) => ({ id: String(i), name: a.name })); } catch (e) { return []; }
+}
 
 function submitRequest(token, form) {
   checkAccess_(token);
@@ -1274,6 +1294,8 @@ function submitRequest(token, form) {
   if (!v.contact) throw new Error('กรุณาใส่ช่องทางติดต่อกลับ (อีเมลหรือเบอร์โทร)');
   if (!v.project && !v.detail) throw new Error('กรุณาใส่เลขงาน/โปรเจกต์ หรือรายละเอียดแบบที่ต้องการ');
   if (v.need_by && !/^\d{4}-\d{2}-\d{2}$/.test(v.need_by)) v.need_by = '';
+  const admins = requestAdmins_();
+  const pick = /^\d+$/.test(v.to) && admins[Number(v.to)] ? [admins[Number(v.to)]] : admins; // ไม่เลือก / "ทุกคน" = ส่งทุกคน
 
   // กันส่งรัว: ทั้งระบบไม่เกิน 30 คำขอ / 10 นาที
   const cache = CacheService.getScriptCache();
@@ -1290,6 +1312,7 @@ function submitRequest(token, form) {
     rev: v.rev, urgency: v.urgency === 'urgent' ? 'ด่วน' : 'ปกติ', need_by: v.need_by,
     detail: v.detail + (v.file ? `\n[ไฟล์ที่แจ้ง: ${v.file}]` : ''), query: v.query,
     handled_by: '', reply: '', file_link: '', updated_at: now.toISOString(),
+    assigned_to: pick.length === admins.length && admins.length > 1 ? 'ทุกคน' : pick.map((a) => a.email).join(', '),
   };
   const sheet = requestsSheet_();
   const lock = LockService.getScriptLock();
@@ -1299,7 +1322,7 @@ function submitRequest(token, form) {
   } finally {
     lock.releaseLock();
   }
-  notifyRequest_(row);
+  notifyRequest_(row, pick, admins);
   return { id };
 }
 
@@ -1307,22 +1330,11 @@ function getMyRequests(token, ids) {
   checkAccess_(token);
   const want = new Set((Array.isArray(ids) ? ids : []).slice(0, 50).map(String));
   if (!want.size) return [];
-  const sheet = requestsSheet_();
-  const last = sheet.getLastRow();
-  if (last < 2) return [];
-  const cols = SCHEMA.Requests;
-  const idx = (k) => cols.indexOf(k);
-  return sheet.getRange(2, 1, last - 1, cols.length).getValues()
-    .filter((r) => want.has(String(r[idx('id')])))
-    .map((r) => {
-      const get = (k) => { const x = r[idx(k)]; return x instanceof Date ? x.toISOString() : String(x == null ? '' : x); };
-      const link = get('file_link');
-      return {
-        id: get('id'), created_at: get('created_at'), kind: get('kind'), status: get('status') || REQUEST_STATUSES[0],
-        project: get('project'), doc_type: get('doc_type'), reply: get('reply'),
-        file_link: /^https:\/\//i.test(link) ? link : '', updated_at: get('updated_at'),
-      };
-    });
+  return readRequests_().filter((r) => want.has(r.id)).map((r) => ({
+    id: r.id, created_at: r.created_at, kind: r.kind, status: r.status || REQUEST_STATUSES[0],
+    project: r.project, doc_type: r.doc_type, reply: r.reply,
+    file_link: /^https:\/\//i.test(r.file_link) ? r.file_link : '', updated_at: r.updated_at,
+  }));
 }
 
 function requestsSheet_() {
@@ -1331,33 +1343,184 @@ function requestsSheet_() {
   return sheet;
 }
 
+/** ทุกแถวของ Requests → [{ ...คอลัมน์, _row }] */
+function readRequests_() {
+  const sheet = requestsSheet_();
+  const last = sheet.getLastRow();
+  if (last < 2) return [];
+  const cols = SCHEMA.Requests;
+  return sheet.getRange(2, 1, last - 1, cols.length).getValues().map((r, i) => {
+    const o = { _row: i + 2 };
+    cols.forEach((k, j) => { const x = r[j]; o[k] = x instanceof Date ? x.toISOString() : String(x == null ? '' : x); });
+    return o;
+  });
+}
+
+function writeRequest_(req, changes) {
+  const sheet = requestsSheet_();
+  Object.keys(changes).forEach((k) => {
+    const col = SCHEMA.Requests.indexOf(k);
+    if (col >= 0) sheet.getRange(req._row, col + 1).setValue(sheetSafe_(changes[k]));
+  });
+}
+
 /** กันสูตรใน Sheet: ข้อความที่ขึ้นต้นด้วย = + - @ ให้เป็นข้อความธรรมดา */
 function sheetSafe_(v) {
   const s = String(v == null ? '' : v);
   return /^[=+\-@]/.test(s) ? "'" + s : s;
 }
 
-function notifyRequest_(row) {
-  const to = String(getSettings_().requestNotifyEmails || '').trim();
-  if (!to) return;
-  try {
-    const lines = [
-      `${row.kind} ${row.id}${row.urgency === 'ด่วน' ? ' (ด่วน)' : ''}`,
-      `งาน/โปรเจกต์: ${row.project || '-'}`, `ประเภทแบบ: ${row.doc_type || '-'}`, `Rev: ${row.rev || '-'}`,
-      `ต้องการภายใน: ${row.need_by || '-'}`, `ผู้ขอ: ${row.requester} (${row.department || '-'}) · ติดต่อ: ${row.contact}`,
-      '', row.detail || '', '', `คำที่ค้นก่อนขอ: ${row.query || '-'}`, '',
-      `จัดการคำขอ (เปลี่ยน status / ใส่ reply, file_link): ${getSpreadsheet_().getUrl()}`,
-    ];
-    MailApp.sendEmail({
-      to,
-      subject: `[${getSettings_().siteTitle}] ${row.kind}: ${row.project || row.doc_type || row.id}`,
-      body: lines.join('\n'),
-      name: getSettings_().siteTitle,
-    });
-  } catch (err) {
-    log_('WARN', `ส่งอีเมลแจ้งคำขอ ${row.id} ไม่สำเร็จ: ${err.message}`);
-    flushLogs_();
+// ---------- ลายเซ็นลิงก์ในอีเมล ----------
+
+function ackSecret_() {
+  const p = props_();
+  let s = p.getProperty('ACK_SECRET');
+  if (!s) { s = Utilities.getUuid() + Utilities.getUuid(); p.setProperty('ACK_SECRET', s); }
+  return s;
+}
+
+function ackSig_(id, adminIndex) {
+  const bytes = Utilities.computeHmacSha256Signature(`${id}|${adminIndex}`, ackSecret_());
+  return Utilities.base64EncodeWebSafe(bytes).replace(/=+$/, '').slice(0, 32);
+}
+
+function ackLink_(id, adminIndex) {
+  const base = webAppUrl_();
+  return base ? `${base}?ack=${encodeURIComponent(id)}&a=${adminIndex}&sig=${ackSig_(id, adminIndex)}` : '';
+}
+
+/** ตรวจลิงก์ → { admin, req } หรือ throw */
+function verifyAck_(id, a, sig) {
+  const admins = requestAdmins_();
+  const admin = admins[Number(a)];
+  if (!/^\d+$/.test(String(a)) || !admin || String(sig || '') !== ackSig_(String(id), String(a))) {
+    throw new Error('ลิงก์ไม่ถูกต้องหรือหมดอายุ (รายชื่อ Admin อาจถูกแก้ไข) — จัดการคำขอใน sheet Requests แทน');
   }
+  const req = readRequests_().find((r) => r.id === String(id));
+  if (!req) throw new Error('ไม่พบคำขอ ' + id);
+  return { admin, req };
+}
+
+/** เปิดจากปุ่มในอีเมล: รับทราบคำขอ (ครั้งแรก) แล้วแสดงหน้าจัดการคำขอ */
+function ackPage_(p) {
+  let model;
+  try {
+    const { admin, req } = verifyAck_(p.ack, p.a, p.sig);
+    let justAcked = false;
+    if (req.status === REQUEST_STATUSES[0]) {
+      const changes = { status: 'รับทราบแล้ว', handled_by: admin.email, reply: ACK_REPLY, updated_at: new Date().toISOString() };
+      writeRequest_(req, changes);
+      Object.assign(req, changes);
+      justAcked = true;
+      log_('INFO', `คำขอ ${req.id}: ${admin.email} รับทราบจากอีเมล`);
+      flushLogs_();
+    }
+    model = { ok: true, justAcked, admin: admin.name, req, auth: { id: req.id, a: String(p.a), sig: String(p.sig) } };
+  } catch (err) {
+    model = { ok: false, error: err.message };
+  }
+  return HtmlService.createHtmlOutput(adminPageHtml_(model))
+    .setTitle('คำขอแบบ — ' + (model.req ? model.req.id : ''))
+    .addMetaTag('viewport', 'width=device-width, initial-scale=1');
+}
+
+/** Admin เปลี่ยนสถานะ / ข้อความถึงผู้ขอ / ลิงก์แบบ จากหน้าจัดการคำขอ */
+function adminUpdateRequest(auth, update) {
+  auth = auth || {};
+  update = update || {};
+  const { admin, req } = verifyAck_(auth.id, auth.a, auth.sig);
+  const status = REQUEST_STATUSES.includes(update.status) ? update.status : req.status;
+  const link = String(update.file_link || '').trim();
+  if (link && !/^https:\/\//i.test(link)) throw new Error('ลิงก์แบบต้องขึ้นต้นด้วย https://');
+  const changes = {
+    status, handled_by: admin.email,
+    reply: String(update.reply == null ? req.reply : update.reply).trim().slice(0, 1000),
+    file_link: link.slice(0, 1000), updated_at: new Date().toISOString(),
+  };
+  writeRequest_(req, changes);
+  log_('INFO', `คำขอ ${req.id}: ${admin.email} เปลี่ยนสถานะเป็น "${status}"`);
+  flushLogs_();
+  return { status: changes.status, reply: changes.reply, file_link: changes.file_link, handled_by: admin.name };
+}
+
+// ---------- อีเมลถึง Admin ----------
+
+function notifyRequest_(row, to, admins) {
+  if (!to.length) return;
+  const title = getSettings_().siteTitle;
+  const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+  const fields = [
+    ['เลขงาน / โปรเจกต์', row.project], ['ประเภทแบบ', row.doc_type], ['Rev', row.rev || 'ล่าสุด'],
+    ['ความเร่งด่วน', row.urgency + (row.need_by ? ` · ต้องการภายใน ${row.need_by}` : '')],
+    ['ผู้ขอ', `${row.requester}${row.department ? ` (${row.department})` : ''}`], ['ติดต่อกลับ', row.contact],
+    ['ส่งถึง', row.assigned_to || 'ทุกคน'], ['คำที่ค้นก่อนขอ', row.query],
+  ];
+  to.forEach((admin) => {
+    const i = admins.indexOf(admin);
+    const link = ackLink_(row.id, i);
+    const text = [`${row.kind} ${row.id}${row.urgency === 'ด่วน' ? ' (ด่วน)' : ''}`, '']
+      .concat(fields.map(([k, v]) => `${k}: ${v || '-'}`), ['', row.detail || '', '',
+        link ? `รับทราบคำขอ: ${link}` : 'ยังไม่ได้ Deploy เว็บแอป — จัดการคำขอใน sheet Requests']).join('\n');
+    const html = `<div style="font-family:Arial,sans-serif;font-size:14px;color:#141413;max-width:560px">
+      <p style="margin:0 0 4px;color:#6c6a64">${esc(title)}</p>
+      <h2 style="margin:0 0 12px;font-size:20px">${esc(row.kind)} ${esc(row.project || '')}${row.urgency === 'ด่วน' ? ' <span style="color:#c64545">· ด่วน</span>' : ''}</h2>
+      <table style="border-collapse:collapse;width:100%">${fields.map(([k, v]) =>
+        `<tr><td style="padding:4px 12px 4px 0;color:#6c6a64;white-space:nowrap;vertical-align:top">${esc(k)}</td><td style="padding:4px 0">${esc(v || '-')}</td></tr>`).join('')}</table>
+      ${row.detail ? `<p style="white-space:pre-wrap;background:#f5f0e8;border-radius:8px;padding:10px 12px">${esc(row.detail)}</p>` : ''}
+      ${link ? `<p style="margin:20px 0"><a href="${esc(link)}" style="background:#a9583e;color:#fff;text-decoration:none;padding:12px 20px;border-radius:8px;display:inline-block;font-weight:bold">รับทราบคำขอ</a></p>
+      <p style="color:#6c6a64;font-size:12px">กดแล้วสถานะเปลี่ยนเป็น “รับทราบแล้ว” และผู้ขอเห็นข้อความ “${esc(ACK_REPLY)}” · ในหน้าที่เปิดขึ้นเปลี่ยนสถานะต่อ (กำลังดำเนินการ / เสร็จแล้ว / ไม่พบแบบ) และใส่ลิงก์แบบได้</p>`
+        : '<p>ยังไม่ได้ Deploy เว็บแอป — จัดการคำขอใน sheet Requests</p>'}
+      <p style="color:#6c6a64;font-size:12px">เลขที่คำขอ ${esc(row.id)}</p></div>`;
+    try {
+      MailApp.sendEmail({ to: admin.email, subject: `[${title}] ${row.kind}: ${row.project || row.doc_type || row.id}${row.urgency === 'ด่วน' ? ' (ด่วน)' : ''}`,
+        body: text, htmlBody: html, name: title });
+    } catch (err) {
+      log_('WARN', `ส่งอีเมลแจ้งคำขอ ${row.id} ถึง ${admin.email} ไม่สำเร็จ: ${err.message}`);
+    }
+  });
+  flushLogs_();
+}
+
+// ---------- หน้าจัดการคำขอ (เปิดจากอีเมล) ----------
+
+function adminPageHtml_(m) {
+  const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+  const css = `body{margin:0;background:#faf9f5;color:#141413;font:15px/1.55 Inter,"IBM Plex Sans Thai",-apple-system,"Segoe UI",sans-serif}
+    .w{max-width:560px;margin:0 auto;padding:32px 16px}.card{background:#fff;border:1px solid #e6dfd8;border-radius:12px;padding:20px 22px}
+    h1{font:400 26px/1.25 Georgia,serif;margin:0 0 6px}.muted{color:#6c6a64;font-size:13px}.ok{background:#e3f1ec;color:#24604f;border-radius:8px;padding:10px 12px;margin:0 0 16px}
+    .err{background:#f9e3e3;color:#8a2b2b;border-radius:8px;padding:10px 12px}dl{display:grid;grid-template-columns:120px 1fr;gap:6px 12px;margin:14px 0}dt{color:#6c6a64}dd{margin:0}
+    .detail{white-space:pre-wrap;background:#f5f0e8;border-radius:8px;padding:10px 12px;margin:0 0 14px}label{display:block;font-weight:500;font-size:13px;margin:12px 0 6px}
+    .st{display:flex;flex-wrap:wrap;gap:6px}.st label{margin:0;font-weight:400}.st input{position:absolute;opacity:0}.st span{display:inline-block;padding:7px 12px;border:1px solid #e6dfd8;border-radius:999px;cursor:pointer}
+    .st input:checked+span{background:#141413;color:#fff;border-color:#141413}input[type=text],textarea{width:100%;box-sizing:border-box;border:1px solid #e6dfd8;border-radius:8px;padding:9px 11px;font:inherit}
+    textarea{height:80px}button{margin-top:16px;height:42px;padding:0 20px;border:0;border-radius:8px;background:#a9583e;color:#fff;font-family:inherit;font-size:14px;font-weight:500;cursor:pointer}#msg{margin-left:10px;font-size:13px}`;
+  if (!m.ok) return `<style>${css}</style><div class="w"><div class="card"><h1>เปิดคำขอไม่ได้</h1><p class="err">${esc(m.error)}</p></div></div>`;
+  const r = m.req;
+  const rows = [['ประเภท', r.kind], ['เลขงาน', r.project], ['ประเภทแบบ', r.doc_type], ['Rev', r.rev || 'ล่าสุด'],
+    ['ความเร่งด่วน', r.urgency + (r.need_by ? ' · ภายใน ' + r.need_by : '')], ['ผู้ขอ', r.requester + (r.department ? ` (${r.department})` : '')],
+    ['ติดต่อ', r.contact], ['ส่งเมื่อ', r.created_at.replace('T', ' ').slice(0, 16)]];
+  return `<style>${css}</style><div class="w">
+    ${m.justAcked ? `<p class="ok">✓ รับทราบคำขอแล้ว — ผู้ขอเห็นสถานะ “รับทราบแล้ว” และข้อความ “${esc(ACK_REPLY)}”</p>`
+      : `<p class="muted">สถานะปัจจุบัน: <b>${esc(r.status)}</b>${r.handled_by ? ' · โดย ' + esc(r.handled_by) : ''}</p>`}
+    <div class="card"><p class="muted" style="margin:0">${esc(r.id)}</p><h1>${esc(r.kind)} ${esc(r.project)}</h1>
+      <dl>${rows.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v || '-')}</dd>`).join('')}</dl>
+      ${r.detail ? `<div class="detail">${esc(r.detail)}</div>` : ''}
+      <form id="f">
+        <label>เปลี่ยนสถานะ</label><div class="st">${REQUEST_STATUSES.slice(1).map((s) =>
+          `<label><input type="radio" name="status" value="${esc(s)}" ${s === r.status ? 'checked' : ''}><span>${esc(s)}</span></label>`).join('')}</div>
+        <label for="reply">ข้อความถึงผู้ขอ</label><textarea id="reply" name="reply">${esc(r.reply)}</textarea>
+        <label for="link">ลิงก์แบบ (เมื่อเพิ่มเข้าระบบแล้ว)</label><input type="text" id="link" name="file_link" value="${esc(r.file_link)}" placeholder="https://…">
+        <button type="submit">บันทึก</button><span id="msg"></span></form></div>
+    <p class="muted">ผู้ขอดูสถานะได้ที่หน้าเว็บ → ขอแบบ → คำขอของฉัน</p></div>
+    <script>
+      const auth = ${JSON.stringify(m.auth).replace(/</g, '\\u003c')};
+      document.getElementById('f').onsubmit = (e) => {
+        e.preventDefault();
+        const d = Object.fromEntries(new FormData(e.target));
+        const msg = document.getElementById('msg'); msg.textContent = 'กำลังบันทึก…';
+        google.script.run.withSuccessHandler((r) => { msg.textContent = '✓ บันทึกแล้ว: ' + r.status; })
+          .withFailureHandler((err) => { msg.textContent = err.message; }).adminUpdateRequest(auth, d);
+      };
+    </script>`;
 }
 
 // ==================== WebApp.js ====================
@@ -1366,7 +1529,9 @@ function notifyRequest_(row) {
  * หน้าเว็บ (Deploy → Web app) — ชื่อไฟล์ HTML ใน Apps Script ต้องตรงกับชื่อที่ส่งให้ createHtmlOutputFromFile
  * (ตัวพิมพ์เล็ก/ใหญ่มีผล: ไฟล์ "index.html" → 'index')
  */
-function doGet() {
+function doGet(e) {
+  const p = (e && e.parameter) || {};
+  if (p.ack) return ackPage_(p); // ปุ่ม "รับทราบคำขอ" ในอีเมลถึง Admin (Requests.js)
   let title = APP_NAME;
   try { title = getSettings_().siteTitle; } catch (e) { /* ยังไม่ได้ติดตั้ง */ }
   return HtmlService.createHtmlOutputFromFile('index')
@@ -1526,7 +1691,9 @@ function setup() {
     let sheet = ss.getSheetByName(name);
     if (!sheet) sheet = ss.insertSheet(name);
     const existing = sheet.getLastColumn() ? sheet.getRange(1, 1, 1, sheet.getLastColumn()).getValues()[0].map(String) : [];
-    if (existing.filter(Boolean).length && existing.slice(0, headers.length).join() !== headers.join()) {
+    const used = existing.filter(Boolean);
+    // คอลัมน์ใหม่เพิ่มต่อท้ายได้ (sheet เดิมต้องตรงกับส่วนต้นของหัวคอลัมน์)
+    if (used.length && (used.length > headers.length || used.join() !== headers.slice(0, used.length).join())) {
       throw new Error(`sheet "${name}" มีหัวคอลัมน์ไม่ตรงกับระบบ — เปลี่ยนชื่อ sheet เดิมก่อนแล้วรันใหม่`);
     }
     sheet.getRange(1, 1, 1, headers.length).setValues([headers]).setFontWeight('bold').setBackground('#efe9de');

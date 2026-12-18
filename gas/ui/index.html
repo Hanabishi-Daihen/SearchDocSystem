@@ -500,26 +500,17 @@ function buildFolders(docs) {
 }
 
 // ---------- ลิงก์ไปยังแหล่งเอกสาร (ระบบไม่เขียนไฟล์ — ส่งผู้ใช้ไปเปิด/ดาวน์โหลดที่ต้นทาง) ----------
-function folderUrl(path) {
-  const root = String(state.info.rootUrl || '').replace(/\/+$/, '');
-  if (state.info.sourceKind === 'gdrive' || !root) return '';
-  const m = root.match(/^(https?:\/\/[^/]+)(\/(?:personal|sites|teams)\/[^/]+)(\/.*)?$/i);
-  if (!m) return '';
-  let serverPath = m[2] + (m[3] || '');
-  try { serverPath = decodeURIComponent(serverPath); } catch (e) { /* ใช้ค่าเดิม */ }
-  return `${m[1]}${m[2]}/_layouts/15/onedrive.aspx?id=${encodeURIComponent(serverPath + (path ? '/' + path : ''))}`;
-}
 function links(d) {
   if (state.info.sourceKind === 'gdrive') {
     const native = /^g(doc|sheet|slides)$/.test(d.e);
-    return { open: d.u, download: native ? '' : `https://drive.google.com/uc?export=download&id=${encodeURIComponent(d.i)}`, copy: d.u, folder: '' };
+    return { open: d.u, download: native ? '' : `https://drive.google.com/uc?export=download&id=${encodeURIComponent(d.i)}`, copy: d.u };
   }
   const root = String(state.info.rootUrl || '').replace(/\/+$/, '');
   if (root) {
     const file = root + '/' + segs(d.p).concat(d.n).map(encodeURIComponent).join('/');
-    return { open: file + '?web=1', download: file + '?download=1', copy: file, folder: folderUrl(d.p) };
+    return { open: file + '?web=1', download: file + '?download=1', copy: file };
   }
-  return { open: d.u, download: d.u && d.u.indexOf('?') < 0 ? d.u + '?download=1' : '', copy: d.u, folder: '' };
+  return { open: d.u, download: d.u && d.u.indexOf('?') < 0 ? d.u + '?download=1' : '', copy: d.u };
 }
 
 // ---------- โหลด index ----------
@@ -763,11 +754,10 @@ function renderFolder() {
     : (a, b) => (mode === 'namedesc' ? -1 : 1) * a.name.localeCompare(b.name, 'th', { numeric: true }));
   const all = f.files.map((d) => ({ d, score: 0 }));
   const rows = sortRows(all.filter((r) => passFilters(r.d)), mode);
-  const ext = folderUrl(f.path);
   $('main').innerHTML = `${crumbHtml}<h1>${esc(f.name)}</h1>
     <p class="sub">${[kids.length ? `${kids.length.toLocaleString()} โฟลเดอร์` : '', f.files.length || !kids.length ? `${f.files.length.toLocaleString()} ไฟล์ในโฟลเดอร์นี้` : '',
       kids.length ? `รวม ${f.count.toLocaleString()} ไฟล์` : ''].filter(Boolean).join(' · ')}
-      ${ext ? ` · <a href="${esc(ext)}" target="_blank" rel="noopener">เปิดโฟลเดอร์นี้ใน ${esc(state.info.source)}</a>` : ''}</p>
+</p>
     ${f.files.length ? toolbar(all, {}) : ''}
     <table class="ftable">${tableHead}<tbody>
       ${kids.slice(0, state.fileLimit).map((k) => `<tr class="row" data-folder="${esc(k.path)}"><td><div class="fname">${folderBadge}<div class="t">${esc(k.name)}</div></div></td><td class="c-rev"></td><td class="c-date cell-muted">${fmtDate(k.last)}</td><td class="c-size cell-muted">${k.count.toLocaleString()} ไฟล์</td><td></td></tr>`).join('')}
@@ -840,7 +830,6 @@ function renderDetail() {
       <div class="d-links">
         <button data-copy="${esc(d.i)}">คัดลอกลิงก์</button>
         <button data-folder="${esc(d.p)}">ไปที่โฟลเดอร์</button>
-        ${l.folder ? `<a href="${esc(l.folder)}" target="_blank" rel="noopener">เปิดใน ${esc(state.info.source)}</a>` : ''}
       </div>
       <dl class="props">
         ${d.rev ? `<dt>Revision</dt><dd>Rev ${esc(d.rev)} ${d.latest ? '<span class="rev latest">ล่าสุด</span>' : '<span class="rev">มีฉบับใหม่กว่า</span>'}</dd>` : ''}
@@ -1019,7 +1008,7 @@ function guessFromQuery(q) {
 const DOC_TYPES = ['Schematic diagram', 'Single line diagram', 'Panel layout', 'Wiring / Terminal', 'Parts list / BOM', 'อื่น ๆ'];
 const PROBLEMS = ['ไม่ใช่ฉบับล่าสุด', 'ข้อมูลในแบบผิด', 'เปิดไฟล์ไม่ได้', 'อื่น ๆ'];
 const MY_REQ_KEY = 'sds_requests', ME_KEY = 'sds_requester';
-const OPEN_STATUSES = ['ใหม่', 'กำลังดำเนินการ'];
+const OPEN_STATUSES = ['ใหม่', 'รับทราบแล้ว', 'กำลังดำเนินการ'];
 let reqReturn = null;
 const myRequests = () => safeStore('localStorage', (s) => JSON.parse(s.getItem(MY_REQ_KEY) || '[]')) || [];
 function openRequest(pre) {
@@ -1046,7 +1035,7 @@ function renderRequest() {
   if (r.tab === 'mine') {
     body = mine.length ? `<ul class="reqlist">${mine.map((m) => {
       const st = m.status || 'ใหม่';
-      const cls = st === 'กำลังดำเนินการ' ? 's-progress' : st === 'เสร็จแล้ว' ? 's-done' : st === 'ไม่พบแบบ' ? 's-none' : '';
+      const cls = st === 'กำลังดำเนินการ' || st === 'รับทราบแล้ว' ? 's-progress' : st === 'เสร็จแล้ว' ? 's-done' : st === 'ไม่พบแบบ' ? 's-none' : '';
       return `<li><div><div class="t">${esc(m.kind || 'ขอแบบ')} · ${esc(m.project || '-')}${m.doc_type ? ' · ' + esc(m.doc_type) : ''}</div>
         <div class="m">${esc(m.id)} · ส่งเมื่อ ${fmtDate(m.created)}${m.updated && m.updated !== m.created ? ' · อัปเดต ' + fmtDate(m.updated) : ''}</div></div>
         <span class="st ${cls}">${esc(st)}</span>
@@ -1081,6 +1070,9 @@ function renderRequest() {
           <div class="chips">${radio('urgency', 'normal', 'ปกติ', true)}${radio('urgency', 'urgent', 'ด่วน', false)}</div></div>
         <label class="fld"><span class="lh">ต้องการภายในวันที่</span><span class="hint">ไม่บังคับ</span>
           <input type="date" name="need_by" min="${new Date().toISOString().slice(0, 10)}"></label>
+        ${(state.info.admins || []).length ? `<div class="fld full" role="group" aria-label="ส่งถึง"><span class="lh">ส่งถึง Admin</span>
+          <span class="hint">Admin ได้รับอีเมลและกดรับทราบได้ทันที</span>
+          <div class="chips">${radio('to', 'all', 'Admin ทุกคน', !pre.to || pre.to === 'all')}${state.info.admins.map((a) => radio('to', a.id, esc(a.name), pre.to === a.id)).join('')}</div></div>` : ''}
         <div class="fsec">ผู้ขอ — จำไว้ในเครื่องนี้สำหรับครั้งต่อไป</div>
         <label class="fld"><span class="lh">ชื่อ <span class="req">*</span></span><input type="text" name="requester" value="${esc(me.requester || '')}" autocomplete="name"></label>
         <label class="fld"><span class="lh">แผนก</span><input type="text" name="department" value="${esc(me.department || '')}" autocomplete="organization-title"></label>

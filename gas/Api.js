@@ -16,6 +16,7 @@ function getAppInfo() {
     name: APP_NAME,
     title: settings.siteTitle,
     webAppUrl: webAppUrl_(),
+    admins: requestAdminChoices_(), // ชื่อ Admin ให้ผู้ขอเลือกในฟอร์มขอแบบ
     source: sourceLabel_(kind),
     sourceKind: kind,
     sourceName: props_().getProperty('SOURCE_NAME') || '',

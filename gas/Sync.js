@@ -64,7 +64,7 @@ function applyListing_(files, listing) {
 
   listing.forEach((entry) => {
     seen.add(entry.id);
-    const extractable = settings.fileExtensions.includes(entry.ext) && entry.size <= settings.maxFileBytes;
+    const extractable = !entry.nameOnly && settings.fileExtensions.includes(entry.ext) && entry.size <= settings.maxFileBytes;
     const meta = {
       name: entry.name,
       ext: entry.ext,
@@ -86,10 +86,12 @@ function applyListing_(files, listing) {
     }
     if (row.name !== meta.name || row.path !== meta.path || row.web_url !== meta.web_url) result.moved++;
     const contentChanged = row.indexed_key !== changeKey;
+    const metaChanged = row.change_key !== changeKey; // วันที่/ขนาดเปลี่ยน — ไฟล์ที่ค้นได้จากชื่ออย่างเดียวก็ต้องสร้าง index ใหม่
     const wasDeleted = row.status === STATUS.DELETED;
     files.update(row, meta);
     if (!extractable) {
       if (row.status !== STATUS.NAME_ONLY) files.update(row, { status: STATUS.NAME_ONLY });
+      if (metaChanged || wasDeleted) result.changed++;
     } else if (contentChanged && row.status !== STATUS.QUEUED) {
       // เนื้อหาเปลี่ยน / ไฟล์กลับมา / เพิ่งรองรับชนิดไฟล์นี้ → แตกข้อความใหม่
       // (ไฟล์ที่ล้มเหลวครบแล้วมี indexed_key = key ตอนล้มเหลว จึงไม่วนลองใหม่จนกว่าไฟล์จะถูกแก้)

@@ -12,10 +12,12 @@
  *                        ลิงก์โฟลเดอร์ Google Drive หรือ ID ของโฟลเดอร์ — ไม่ต้องใช้ค่าอื่นเพิ่ม
  *                        ลิงก์แชร์ OneDrive, URL จาก browser (id=/personal/...) หรือ อีเมลเจ้าของ:/path
  *                        — ต้องใช้ TENANT_ID, CLIENT_ID, CLIENT_SECRET ด้วย (Graph.js)
- *   TENANT_ID, CLIENT_ID, CLIENT_SECRET   App ใน Microsoft Entra ID (เฉพาะ OneDrive)
+ *   FILE_LIST          (ไม่บังคับ) ไฟล์รายการ Excel/Google Sheet — ใช้แทน App ใน Entra ID (ListSource.js)
+ *   TENANT_ID, CLIENT_ID, CLIENT_SECRET   App ใน Microsoft Entra ID (เฉพาะ OneDrive แบบดึงเอง)
  *   SITE_PASSWORD      (ไม่บังคับ) รหัสเข้าหน้าเว็บค้นหา — เว้นว่าง = ใครมีลิงก์เว็บก็ค้นได้
  *   SPREADSHEET_ID, DRIVE_ROOT_ID, TEXT_FOLDER_ID, INDEX_FOLDER_ID, TMP_FOLDER_ID,
- *   SOURCE_DRIVE_ID, SOURCE_ITEM_ID, INDEX_MANIFEST, LAST_SYNC  — ระบบตั้งให้เอง
+ *   SOURCE_DRIVE_ID, SOURCE_ITEM_ID, SOURCE_NAME, SOURCE_WEB_URL, INDEX_MANIFEST, LAST_SYNC,
+ *   ACK_SECRET (คีย์ลายเซ็นลิงก์รับทราบคำขอในอีเมล)  — ระบบตั้งให้เอง
  */
 
 const APP_NAME = 'SearchDocSystem';
@@ -27,6 +29,8 @@ const SCHEMA = {
     'status', 'indexed_key', 'text_file_id', 'text_chars', 'attempts', 'last_error', 'first_seen_at', 'indexed_at'],
   Settings: ['key', 'value', 'description'],
   SearchLog: ['time', 'query', 'results'],
+  Requests: ['id', 'created_at', 'kind', 'status', 'requester', 'department', 'contact', 'project', 'doc_type', 'rev',
+    'urgency', 'need_by', 'detail', 'query', 'handled_by', 'reply', 'file_link', 'updated_at', 'assigned_to'],
   Logs: ['time', 'level', 'message'],
 };
 
@@ -37,6 +41,9 @@ const DEFAULT_SETTINGS = [
   ['ocr_language', 'th', 'ภาษาของ OCR สำหรับ PDF'],
   ['max_file_mb', '40', 'ไฟล์ใหญ่กว่านี้ (MB) ไม่แตกเนื้อหา ค้นได้จากชื่อเท่านั้น'],
   ['max_text_chars', '20000', 'จำนวนตัวอักษรของเนื้อหาต่อไฟล์ที่ใส่ใน search index'],
+  ['site_title', 'SearchDocSystem', 'ชื่อที่แสดงบนหน้าเว็บค้นหา เช่น Control Drawings'],
+  ['request_admins', '', 'อีเมล Admin ที่รับคำขอแบบ (คั่นด้วย ,) — ผู้ขอเลือกส่งถึงคนเดียวหรือทุกคน, Admin ได้อีเมลพร้อมปุ่มรับทราบ · เว้นว่าง = ไม่ส่งอีเมล'],
+  ['hidden_folder_prefix', '_', 'โฟลเดอร์ที่ชื่อขึ้นต้นด้วยตัวนี้ (เช่น _DocPortal) ไม่แสดงในหน้าเว็บ — เว้นว่าง = แสดงทุกโฟลเดอร์'],
 ];
 
 /** สถานะไฟล์ในตาราง Files */
@@ -78,6 +85,9 @@ function getSettings_() {
     ocrLanguage: raw.ocr_language || 'th',
     maxFileBytes: (Number(raw.max_file_mb) || 40) * 1024 * 1024,
     maxTextChars: Number(raw.max_text_chars) || 20000,
+    siteTitle: raw.site_title || APP_NAME,
+    hiddenFolderPrefix: raw.hidden_folder_prefix || '',
+    requestAdmins: raw.request_admins || raw.request_notify_emails || '', // request_notify_emails = ชื่อเดิม
   };
   return settingsCache_;
 }
@@ -222,6 +232,8 @@ function appendRows_(sheet, rows, keep) {
  *   Google Drive : ลิงก์โฟลเดอร์ https://drive.google.com/drive/folders/<ID> หรือ ID ของโฟลเดอร์
  *                  อ่านด้วยสิทธิ์ของบัญชีที่ติดตั้ง Script ไม่ต้องใช้ App จาก IT
  *   OneDrive     : ลิงก์แชร์ OneDrive, URL จาก browser หรือ อีเมล:/path — ต้องมี App ใน Entra ID (Graph.js)
+ *   ไฟล์รายการ   : SOURCE = ลิงก์โฟลเดอร์ OneDrive + FILE_LIST = ไฟล์ Excel/Google Sheet ใน Google Drive ที่มีรายการไฟล์
+ *                  (สร้างด้วย Excel Power Query) — ไม่ต้องใช้ App จาก IT, ค้นได้จากชื่อไฟล์และโฟลเดอร์ (ListSource.js)
  *
  * ทุกแบบคืนรายการไฟล์ในรูปแบบเดียวกัน:
  *   { id, name, ext, path, size, modified, modifiedBy, webUrl, changeKey }
@@ -236,7 +248,8 @@ const GDRIVE_FIELDS = 'nextPageToken, files(id, name, mimeType, size, modifiedTi
 
 function getSourceKind_() {
   const input = (props_().getProperty('SOURCE') || '').trim();
-  return parseDriveFolderId_(input) ? 'gdrive' : 'onedrive';
+  if (parseDriveFolderId_(input)) return 'gdrive';
+  return (props_().getProperty('FILE_LIST') || '').trim() ? 'list' : 'onedrive';
 }
 
 /** ID ของโฟลเดอร์ Google Drive จากลิงก์หรือ ID ตรง ๆ — ไม่ใช่ Google Drive คืน '' */
@@ -252,10 +265,16 @@ function sourceLabel_(kind) {
   return kind === 'gdrive' ? 'Google Drive' : 'OneDrive';
 }
 
+/** แหล่งเอกสารนี้แตกเนื้อหาไฟล์ได้ไหม (ไฟล์รายการมีแค่ชื่อ/โฟลเดอร์ ระบบดาวน์โหลดไฟล์ไม่ได้) */
+function sourceCanExtract_() {
+  return getSourceKind_() !== 'list';
+}
+
 /** ข้อมูลโฟลเดอร์ต้นทาง { kind, name } — ตรวจว่าเปิดได้ */
 function describeSource_() {
   const kind = getSourceKind_();
   if (kind === 'onedrive') return { kind, name: getSource_().name };
+  if (kind === 'list') return describeListSource_();
   const id = parseDriveFolderId_(props_().getProperty('SOURCE'));
   let folder;
   try {
@@ -264,11 +283,14 @@ function describeSource_() {
     throw new Error(`เปิดโฟลเดอร์ Google Drive ไม่ได้ — ตรวจว่าบัญชีที่ติดตั้ง Script มีสิทธิ์ดูโฟลเดอร์นี้ (${err.message})`);
   }
   if (folder.mimeType !== 'application/vnd.google-apps.folder') throw new Error(`"${folder.name}" ไม่ใช่โฟลเดอร์`);
+  props_().setProperty('SOURCE_NAME', folder.name);
   return { kind, name: folder.name };
 }
 
 function listSource_() {
-  return getSourceKind_() === 'gdrive' ? listDriveFolder_() : listOneDrive_();
+  const kind = getSourceKind_();
+  if (kind === 'gdrive') return listDriveFolder_();
+  return kind === 'list' ? listFromFileList_() : listOneDrive_();
 }
 
 /** แตกข้อความของไฟล์ในแหล่งเอกสาร */
@@ -286,6 +308,9 @@ function extractFromSource_(row) {
 function listDriveFolder_() {
   const rootId = parseDriveFolderId_(props_().getProperty('SOURCE'));
   const ownFolder = props_().getProperty('DRIVE_ROOT_ID'); // โฟลเดอร์ของระบบเอง ห้ามนำมา index
+  try { // ชื่อโฟลเดอร์ต้นทางสำหรับแสดงบนหน้าเว็บ
+    props_().setProperty('SOURCE_NAME', Drive.Files.get(rootId, { fields: 'name', supportsAllDrives: true }).name || '');
+  } catch (e) { /* ไม่สำคัญ — รายการไฟล์ด้านล่างจะแจ้ง error จริงถ้าเปิดโฟลเดอร์ไม่ได้ */ }
   const out = [];
   const queue = [{ id: rootId, path: '' }];
   let folders = 0;
@@ -353,6 +378,243 @@ function listOneDrive_() {
 
 function extOf_(name) {
   return (String(name).match(/\.([A-Za-z0-9]{1,6})$/) || ['', ''])[1].toLowerCase();
+}
+
+// ==================== ListSource.js ====================
+
+/**
+ * แหล่งเอกสารแบบ "ไฟล์รายการ" — ใช้เมื่อยังไม่มี App ใน Entra ID และรัน script บนเครื่องไม่ได้
+ *
+ *   SOURCE     ลิงก์โฟลเดอร์ OneDrive จากแถบที่อยู่ของ browser (มี id=/personal/.../Documents/โฟลเดอร์)
+ *              ใช้สร้างลิงก์เปิดดู/ดาวน์โหลด เท่านั้น — ระบบไม่เรียก OneDrive
+ *   FILE_LIST  ลิงก์ไฟล์รายการที่สร้างด้วย Excel → Data → Get Data → From SharePoint Folder (หรือ From Folder)
+ *              — ไฟล์ .xlsx หรือ Google Sheet ใน Google Drive (เปิดด้วยสิทธิ์ของบัญชีที่ติดตั้ง Script)
+ *              — หรือไฟล์ .xlsx ใน OneDrive ที่แชร์แบบ "Anyone with the link · Can view" (ดาวน์โหลดผ่านลิงก์ ไม่ต้อง login)
+ *              ดู docs/FILE_LIST_SETUP.md
+ *
+ * คอลัมน์ที่อ่าน (ชื่อตาม Power Query): Name, Folder Path, Date modified, Extension (ไม่บังคับ), Size (ไม่บังคับ)
+ * Folder Path เป็นได้ทั้ง URL ของ SharePoint หรือ path บนเครื่อง (C:\Users\...\OneDrive - ...\Public\3 CONTROL DRAWINGS\...)
+ */
+
+const LIST_COLUMNS = {
+  name: ['name', 'ชื่อ'],
+  folder: ['folder path', 'folderpath', 'path'],
+  modified: ['date modified', 'modified', 'datemodified'],
+  ext: ['extension'],
+  size: ['size', 'attributes.size', 'length'],
+};
+
+/** ลิงก์โฟลเดอร์ OneDrive → { webUrl, serverPath, name } โดยไม่เรียก API */
+function oneDriveFolderFromUrl_(input) {
+  const s = String(input || '').trim();
+  const host = (s.match(/^https?:\/\/([^/?#]+)/i) || [])[1];
+  const idParam = s.match(/[?&]id=([^&#]+)/);
+  let serverPath = '';
+  if (host && idParam) {
+    try { serverPath = decodeURIComponent(idParam[1].replace(/\+/g, ' ')); } catch (e) { serverPath = ''; }
+  } else if (host && /\/(personal|sites|teams)\//i.test(s) && !/\/:[a-z]:\//i.test(s)) {
+    try { serverPath = decodeURIComponent(s.replace(/^https?:\/\/[^/]+/i, '').replace(/[?#].*$/, '')); } catch (e) { serverPath = ''; }
+  }
+  serverPath = serverPath.replace(/\/+$/, '');
+  if (!host || serverPath.charAt(0) !== '/') {
+    throw new Error('ใช้ลิงก์โฟลเดอร์ OneDrive ที่มี id=/personal/... (คัดลอกจากแถบที่อยู่ของ browser ตอนเปิดโฟลเดอร์ หรือลิงก์ /:f:/r/...onedrive.aspx?id=...) ' +
+      'ลิงก์แชร์แบบสั้น /:f:/g/... ใช้กับไฟล์รายการไม่ได้');
+  }
+  const segs = serverPath.split('/').filter(Boolean);
+  return {
+    webUrl: `https://${host}/` + segs.map(encodeURIComponent).join('/'),
+    serverPath,
+    name: segs[segs.length - 1] || '',
+  };
+}
+
+/** ID ของไฟล์ใน Google Drive จากลิงก์ Google Sheet / ลิงก์ไฟล์ / ID ตรง ๆ */
+function parseDriveFileId_(input) {
+  const s = String(input || '').trim();
+  const m = s.match(/\/(?:spreadsheets\/d|file\/d)\/([-\w]{10,})/) || s.match(/[?&]id=([-\w]{10,})/) || s.match(/^([-\w]{20,})$/);
+  return m ? m[1] : '';
+}
+
+function describeListSource_() {
+  const root = oneDriveFolderFromUrl_(props_().getProperty('SOURCE'));
+  const listName = isOneDriveListLink_() ? downloadOneDriveList_().getName() : getListFileMeta_().name;
+  return { kind: 'list', name: root.name, listName };
+}
+
+/** FILE_LIST เป็นลิงก์ไฟล์ใน OneDrive / SharePoint ไหม */
+function isOneDriveListLink_() {
+  return /^https:\/\/[^/]+\.sharepoint\.com\//i.test(String(props_().getProperty('FILE_LIST') || '').trim());
+}
+
+/**
+ * ดาวน์โหลดไฟล์รายการจากลิงก์แชร์ OneDrive แบบ "Anyone with the link"
+ * SharePoint ส่งต่อ (redirect) หลายชั้นและแนบ cookie สิทธิ์ผู้เยี่ยมชมไว้ — UrlFetchApp ไม่ส่ง cookie ต่อให้เอง
+ * จึงตาม redirect ด้วยตัวเองพร้อม cookie และลอง 2 รูปแบบ: <ลิงก์>?download=1 และ /_layouts/15/download.aspx?share=<token>
+ */
+function downloadOneDriveList_() {
+  const link = String(props_().getProperty('FILE_LIST') || '').trim().replace(/#.*$/, '');
+  const base = link.replace(/[?].*$/, '');
+  const urls = [base + '?download=1'];
+  const m = base.match(/^(https:\/\/[^/]+)\/:[a-z]:\/[a-z]\/((?:personal|sites|teams)\/[^/]+)\/([^/?#]+)$/i);
+  if (m) urls.push(`${m[1]}/${m[2]}/_layouts/15/download.aspx?share=${m[3]}`);
+  let fail;
+  for (const url of urls) {
+    const r = fetchFollowingCookies_(url);
+    if (r.code === 200 && !/text\/html/i.test(r.headers['content-type'] || '')) {
+      const disp = r.headers['content-disposition'] || '';
+      let name = 'file-list.xlsx';
+      const n = disp.match(/filename\*=UTF-8''([^;]+)/i) || disp.match(/filename="?([^";]+)"?/i);
+      if (n) { try { name = decodeURIComponent(n[1]); } catch (e) { name = n[1]; } }
+      return r.res.getBlob().setName(name);
+    }
+    if (!fail) fail = r;
+  }
+  const body = fail.res.getContentText ? String(fail.res.getContentText()).slice(0, 20000) : '';
+  const needLogin = /login\.microsoftonline\.com|login\.live\.com/i.test(fail.url + ' ' + body);
+  const title = (body.match(/<title[^>]*>([^<]*)<\/title>/i) || [])[1] || '';
+  throw new Error(needLogin
+    ? 'ลิงก์ไฟล์ Excel ต้อง login จึงจะเปิดได้ — เปลี่ยนการแชร์ไฟล์นี้เป็น "Anyone with the link · Can view" ' +
+      '(ตรวจได้โดยเปิดลิงก์ในหน้าต่าง Incognito ต้องไม่ถูกถามให้ login) หรือย้ายไฟล์ไปไว้ใน Google Drive'
+    : `ดาวน์โหลดไฟล์รายการจาก OneDrive ไม่ได้ — ได้หน้าเว็บแทนไฟล์ (HTTP ${fail.code}, ${fail.url.replace(/[?].*$/, '')}` +
+      `${title ? ', "' + title.trim() + '"' : ''}) · ตรวจว่าลิงก์เป็น "Anyone with the link · Can view" หรือย้ายไฟล์ไปไว้ใน Google Drive`);
+}
+
+/** GET ที่ตาม redirect เองพร้อมส่ง cookie ที่ได้รับต่อไปทุกชั้น → { res, code, headers (ตัวเล็ก), url } */
+function fetchFollowingCookies_(url) {
+  const cookies = {};
+  for (let hop = 0; hop < 10; hop++) {
+    const cookie = Object.keys(cookies).map((k) => `${k}=${cookies[k]}`).join('; ');
+    const res = UrlFetchApp.fetch(url, { muteHttpExceptions: true, followRedirects: false, headers: cookie ? { Cookie: cookie } : {} });
+    const raw = (res.getAllHeaders ? res.getAllHeaders() : res.getHeaders()) || {};
+    const headers = {};
+    Object.keys(raw).forEach((k) => { headers[k.toLowerCase()] = raw[k]; });
+    [].concat(headers['set-cookie'] || []).forEach((sc) => {
+      const c = String(sc).match(/^\s*([^=;\s]+)=([^;]*)/);
+      if (c) cookies[c[1]] = c[2];
+    });
+    const code = res.getResponseCode();
+    const location = [].concat(headers.location || [])[0];
+    if (code >= 300 && code < 400 && location) {
+      url = /^https?:\/\//i.test(location) ? location : url.match(/^https?:\/\/[^/]+/i)[0] + (location.charAt(0) === '/' ? '' : '/') + location;
+      continue;
+    }
+    Object.keys(headers).forEach((k) => { headers[k] = [].concat(headers[k]).join(', '); });
+    return { res, code, headers, url };
+  }
+  throw new Error('ลิงก์ไฟล์รายการ redirect วนหลายชั้นเกินไป');
+}
+
+function getListFileMeta_() {
+  const id = parseDriveFileId_(props_().getProperty('FILE_LIST'));
+  if (!id) throw new Error('ลิงก์ไฟล์รายการไม่ถูกต้อง — ใส่ลิงก์ Google Sheet หรือไฟล์ .xlsx ใน Google Drive');
+  try {
+    return Drive.Files.get(id, { fields: 'id, name, mimeType, modifiedTime', supportsAllDrives: true });
+  } catch (err) {
+    throw new Error(`เปิดไฟล์รายการใน Google Drive ไม่ได้ — ตรวจว่าบัญชีที่ติดตั้ง Script เปิดไฟล์นี้ได้ (${err.message})`);
+  }
+}
+
+/** อ่านทุกแถวของ sheet แรกที่มีคอลัมน์ Name + Folder Path (xlsx แปลงเป็น Google Sheet ชั่วคราวก่อน) */
+function readListRows_() {
+  const oneDrive = isOneDriveListLink_();
+  const blob = oneDrive ? downloadOneDriveList_() : null;
+  const meta = oneDrive ? { name: blob.getName() } : getListFileMeta_();
+  let tmpId = '';
+  let ss;
+  if (oneDrive) { // แปลง xlsx ที่ดาวน์โหลดมาเป็น Google Sheet ชั่วคราว
+    tmpId = Drive.Files.create({ name: '_tmp_file_list', mimeType: 'application/vnd.google-apps.spreadsheet',
+      parents: [props_().getProperty('TMP_FOLDER_ID')].filter(Boolean) }, blob).id;
+    ss = SpreadsheetApp.openById(tmpId);
+  } else if (meta.mimeType === 'application/vnd.google-apps.spreadsheet') {
+    ss = SpreadsheetApp.openById(meta.id);
+  } else {
+    const copy = Drive.Files.copy({ name: '_tmp_file_list', mimeType: 'application/vnd.google-apps.spreadsheet',
+      parents: [props_().getProperty('TMP_FOLDER_ID')].filter(Boolean) }, meta.id, { supportsAllDrives: true });
+    tmpId = copy.id;
+    ss = SpreadsheetApp.openById(tmpId);
+  }
+  try {
+    for (const sheet of ss.getSheets()) {
+      const values = sheet.getDataRange().getValues();
+      for (let h = 0; h < Math.min(values.length, 5); h++) {
+        const col = listColumns_(values[h]);
+        if (col.name >= 0 && col.folder >= 0) return { col, rows: values.slice(h + 1), fileName: meta.name };
+      }
+    }
+  } finally {
+    if (tmpId) { try { Drive.Files.remove(tmpId); } catch (e) { /* ลบไม่ได้ไม่เป็นไร อยู่ในโฟลเดอร์ tmp */ } }
+  }
+  throw new Error(`ไฟล์ "${meta.name}" ไม่มีคอลัมน์ Name และ Folder Path — สร้างไฟล์ตาม docs/FILE_LIST_SETUP.md`);
+}
+
+function listColumns_(header) {
+  const norm = header.map((h) => String(h || '').trim().toLowerCase());
+  const out = {};
+  Object.keys(LIST_COLUMNS).forEach((k) => { out[k] = norm.findIndex((h) => LIST_COLUMNS[k].includes(h)); });
+  return out;
+}
+
+/** path ของโฟลเดอร์ (URL หรือ path บนเครื่อง) → path ย่อยใต้โฟลเดอร์ต้นทาง หรือ null ถ้าอยู่นอกโฟลเดอร์ */
+function relativeListPath_(folderPath, root) {
+  let p = String(folderPath || '').trim().replace(/\\/g, '/');
+  if (/^https?:\/\//i.test(p)) {
+    p = p.replace(/^https?:\/\/[^/]+/i, '');
+    try { p = decodeURIComponent(p); } catch (e) { /* ใช้ค่าเดิม */ }
+  }
+  const segs = p.split('/').filter(Boolean);
+  const rootSegs = root.serverPath.split('/').filter(Boolean).map((s) => s.toLowerCase());
+  const lower = segs.map((s) => s.toLowerCase());
+  // 1) URL ของ SharePoint: ขึ้นต้นด้วย path ของโฟลเดอร์ต้นทาง
+  if (rootSegs.length && rootSegs.every((s, i) => lower[i] === s)) return segs.slice(rootSegs.length).join('/');
+  // 2) path บนเครื่อง (OneDrive sync): หาชื่อโฟลเดอร์ต้นทาง ตามด้วย path ย่อย
+  const name = root.name.toLowerCase();
+  const at = lower.indexOf(name);
+  return at >= 0 ? segs.slice(at + 1).join('/') : null;
+}
+
+/** id คงที่ของไฟล์จาก path (2 × FNV-1a 32 บิต) — ไฟล์รายการไม่มี id ของ OneDrive */
+function listFileId_(key) {
+  let a = 0x811c9dc5, b = 0x01000193 ^ key.length;
+  for (let i = 0; i < key.length; i++) {
+    const c = key.charCodeAt(i);
+    a = Math.imul(a ^ c, 0x01000193) >>> 0;
+    b = Math.imul(b ^ c, 0x5bd1e995) >>> 0;
+  }
+  return 'L' + a.toString(16).padStart(8, '0') + b.toString(16).padStart(8, '0');
+}
+
+function listFromFileList_() {
+  const root = oneDriveFolderFromUrl_(props_().getProperty('SOURCE'));
+  props_().setProperty('SOURCE_NAME', root.name);
+  props_().setProperty('SOURCE_WEB_URL', root.webUrl);
+  const { col, rows } = readListRows_();
+  const seen = new Set();
+  const out = [];
+  rows.forEach((r) => {
+    const name = String(r[col.name] || '').trim();
+    if (!name) return;
+    const rel = relativeListPath_(r[col.folder], root);
+    if (rel === null) return; // อยู่นอกโฟลเดอร์ต้นทาง
+    const key = (rel ? rel + '/' : '') + name;
+    if (seen.has(key.toLowerCase())) return;
+    seen.add(key.toLowerCase());
+    const m = col.modified >= 0 ? r[col.modified] : '';
+    const modified = m instanceof Date ? m.toISOString() : (m && !isNaN(Date.parse(m)) ? new Date(m).toISOString() : '');
+    const size = col.size >= 0 ? Number(r[col.size]) || 0 : 0;
+    out.push({
+      id: listFileId_(key.toLowerCase()),
+      name,
+      ext: extOf_(name),
+      path: rel,
+      size,
+      modified,
+      modifiedBy: '',
+      webUrl: root.webUrl + '/' + key.split('/').map(encodeURIComponent).join('/'),
+      changeKey: `${modified}|${size}`,
+      nameOnly: true,
+    });
+  });
+  return out;
 }
 
 // ==================== Graph.js ====================
@@ -434,16 +696,18 @@ function graphJson_(pathOrUrl) {
 /**
  * แปลงค่า SOURCE เป็นโฟลเดอร์ใน OneDrive รองรับ 3 แบบ
  *   1) ลิงก์แชร์ OneDrive/SharePoint  https://x-my.sharepoint.com/:f:/g/personal/...
- *   2) URL จากแถบที่อยู่ของ browser ตอนเปิดโฟลเดอร์ (มี id=/personal/.../Documents/โฟลเดอร์)
+ *   2) URL จากแถบที่อยู่ของ browser ตอนเปิดโฟลเดอร์ หรือลิงก์ /:f:/r/…/onedrive.aspx (มี id=/personal/.../Documents/โฟลเดอร์)
  *   3) "อีเมลเจ้าของ:/path/โฟลเดอร์" เช่น user@daihen.co.th:/QA — path นับจาก "My files" (ไม่ต้องใส่ Documents)
  */
 function resolveSource_(input) {
   input = String(input || '').trim();
   if (!input) throw new Error('ยังไม่ได้ตั้งค่าโฟลเดอร์ OneDrive (เมนู 2. ตั้งค่า)');
   let item;
-  const browse = /^https?:\/\//i.test(input) && !/\/:[a-z]:\//i.test(input) && input.match(/[?&]id=([^&#]+)/);
-  if (browse) {
-    item = resolveBrowserUrl_(input, decodeURIComponent(browse[1].replace(/\+/g, ' ')));
+  // URL ที่มี id=/personal/.../Documents/โฟลเดอร์ (รวมถึงลิงก์ /:f:/r/.../onedrive.aspx?id=…&share=…) ใช้ path ตรง ๆ
+  const idParam = /^https?:\/\//i.test(input) && input.match(/[?&]id=([^&#]+)/);
+  const idPath = idParam ? decodeURIComponent(idParam[1].replace(/\+/g, ' ')) : '';
+  if (idPath.charAt(0) === '/') {
+    item = resolveBrowserUrl_(input, idPath);
   } else if (/^https?:\/\//i.test(input)) {
     const encoded = 'u!' + Utilities.base64EncodeWebSafe(input, Utilities.Charset.UTF_8).replace(/=+$/, '');
     item = graphJson_(`/shares/${encoded}/driveItem?$select=${ITEM_SELECT}`);
@@ -464,7 +728,7 @@ function resolveSource_(input) {
     }
   }
   if (!item.folder) throw new Error(`"${item.name}" ไม่ใช่โฟลเดอร์`);
-  return { driveId: item.parentReference && item.parentReference.driveId, itemId: item.id, name: item.name };
+  return { driveId: item.parentReference && item.parentReference.driveId, itemId: item.id, name: item.name, webUrl: item.webUrl || '' };
 }
 
 /**
@@ -506,13 +770,16 @@ function encodePath_(path) {
 function getSource_() {
   const p = props_();
   const input = (p.getProperty('SOURCE') || '').trim();
-  if (p.getProperty('SOURCE_RESOLVED_FROM') === input && p.getProperty('SOURCE_ITEM_ID')) {
-    return { driveId: p.getProperty('SOURCE_DRIVE_ID'), itemId: p.getProperty('SOURCE_ITEM_ID'), name: p.getProperty('SOURCE_NAME') };
+  // SOURCE_WEB_URL เพิ่มทีหลัง — ค่าที่ resolve ไว้ก่อนหน้าไม่มี จึง resolve ใหม่หนึ่งครั้ง
+  if (p.getProperty('SOURCE_RESOLVED_FROM') === input && p.getProperty('SOURCE_ITEM_ID') && p.getProperty('SOURCE_WEB_URL') !== null) {
+    return { driveId: p.getProperty('SOURCE_DRIVE_ID'), itemId: p.getProperty('SOURCE_ITEM_ID'), name: p.getProperty('SOURCE_NAME'),
+      webUrl: p.getProperty('SOURCE_WEB_URL') };
   }
   const s = resolveSource_(input);
   p.setProperty('SOURCE_DRIVE_ID', s.driveId);
   p.setProperty('SOURCE_ITEM_ID', s.itemId);
   p.setProperty('SOURCE_NAME', s.name);
+  p.setProperty('SOURCE_WEB_URL', s.webUrl); // ใช้สร้างลิงก์เปิด/ดาวน์โหลดไฟล์ในหน้าเว็บ
   p.setProperty('SOURCE_RESOLVED_FROM', input);
   return s;
 }
@@ -696,7 +963,7 @@ function applyListing_(files, listing) {
 
   listing.forEach((entry) => {
     seen.add(entry.id);
-    const extractable = settings.fileExtensions.includes(entry.ext) && entry.size <= settings.maxFileBytes;
+    const extractable = !entry.nameOnly && settings.fileExtensions.includes(entry.ext) && entry.size <= settings.maxFileBytes;
     const meta = {
       name: entry.name,
       ext: entry.ext,
@@ -718,10 +985,12 @@ function applyListing_(files, listing) {
     }
     if (row.name !== meta.name || row.path !== meta.path || row.web_url !== meta.web_url) result.moved++;
     const contentChanged = row.indexed_key !== changeKey;
+    const metaChanged = row.change_key !== changeKey; // วันที่/ขนาดเปลี่ยน — ไฟล์ที่ค้นได้จากชื่ออย่างเดียวก็ต้องสร้าง index ใหม่
     const wasDeleted = row.status === STATUS.DELETED;
     files.update(row, meta);
     if (!extractable) {
       if (row.status !== STATUS.NAME_ONLY) files.update(row, { status: STATUS.NAME_ONLY });
+      if (metaChanged || wasDeleted) result.changed++;
     } else if (contentChanged && row.status !== STATUS.QUEUED) {
       // เนื้อหาเปลี่ยน / ไฟล์กลับมา / เพิ่งรองรับชนิดไฟล์นี้ → แตกข้อความใหม่
       // (ไฟล์ที่ล้มเหลวครบแล้วมี indexed_key = key ตอนล้มเหลว จึงไม่วนลองใหม่จนกว่าไฟล์จะถูกแก้)
@@ -809,7 +1078,9 @@ function rebuildSearchIndex_(files) {
   const oldTexts = loadIndexTexts_(oldManifest);
   let reads = 0;
 
-  const docs = files.filter((f) => f.status !== STATUS.DELETED)
+  const hidden = getSettings_().hiddenFolderPrefix;
+  const isHidden = (path) => !!hidden && String(path || '').split('/').some((seg) => seg.indexOf(hidden) === 0);
+  const docs = files.filter((f) => f.status !== STATUS.DELETED && !isHidden(f.path))
     .sort((a, b) => b.modified_at.localeCompare(a.modified_at))
     .map((f) => {
       let text = '';
@@ -896,9 +1167,19 @@ function getAppInfo() {
   const manifest = getIndexManifest_();
   let lastSync = {};
   try { lastSync = JSON.parse(props_().getProperty('LAST_SYNC') || '{}'); } catch (e) { /* ยังไม่เคย sync */ }
+  const kind = getSourceKind_();
+  let settings = { siteTitle: APP_NAME };
+  try { settings = getSettings_(); } catch (e) { /* ยังไม่ได้ติดตั้ง Sheet — ใช้ค่าเริ่มต้น */ }
   return {
     name: APP_NAME,
-    source: sourceLabel_(getSourceKind_()),
+    title: settings.siteTitle,
+    webAppUrl: webAppUrl_(),
+    admins: requestAdminChoices_(), // ชื่อ Admin ให้ผู้ขอเลือกในฟอร์มขอแบบ
+    source: sourceLabel_(kind),
+    sourceKind: kind,
+    sourceName: props_().getProperty('SOURCE_NAME') || '',
+    // ลิงก์โฟลเดอร์ต้นทางใน OneDrive — หน้าเว็บใช้สร้างลิงก์เปิดดู/ดาวน์โหลด/ไปที่โฟลเดอร์ (ระบบอ่านอย่างเดียว)
+    rootUrl: kind !== 'gdrive' ? props_().getProperty('SOURCE_WEB_URL') || '' : '',
     needCode: !!props_().getProperty('SITE_PASSWORD'),
     indexVersion: manifest.version || '',
     count: manifest.count || 0,
@@ -966,16 +1247,348 @@ function logSearch(token, query, results) {
   if (sheet) appendRows_(sheet, [[nowIso_(), q, String(Number(results) || 0)]], 5000);
 }
 
+/** ลิงก์ของเว็บแอป (/exec) สำหรับปุ่ม "คัดลอกลิงก์" — ว่างถ้ายังไม่ได้ Deploy */
+function webAppUrl_() {
+  try { return ScriptApp.getService().getUrl() || ''; } catch (e) { return ''; }
+}
+
+// ==================== Requests.js ====================
+
+/**
+ * คำขอแบบ / แจ้งปัญหาแบบ จากหน้าเว็บ → sheet "Requests" + อีเมลถึง Admin
+ *   submitRequest(token, form)   ส่งคำขอ (เลือกส่งถึง Admin คนเดียว หรือทุกคน) → { id }
+ *   getMyRequests(token, ids)    สถานะคำขอของผู้ใช้ (หน้าเว็บเก็บเลขคำขอไว้ในเครื่อง)
+ *   adminUpdateRequest(...)      Admin เปลี่ยนสถานะจากหน้าที่เปิดจากปุ่มในอีเมล
+ *
+ * Admin ตั้งใน sheet Settings → request_admins (อีเมลคั่นด้วย ,)
+ * อีเมลแต่ละฉบับมีลิงก์ของ Admin คนนั้น (?ack=<id>&a=<ลำดับ admin>&sig=<ลายเซ็น>) — ลายเซ็น HMAC
+ * ใช้คีย์ลับใน Script Properties (ACK_SECRET) จึงปลอมลิงก์ไม่ได้ · กดลิงก์ = รับทราบคำขอทันที
+ */
+
+const REQUEST_KINDS = { request: 'ขอแบบ', report: 'แจ้งปัญหาแบบ' };
+const REQUEST_STATUSES = ['ใหม่', 'รับทราบแล้ว', 'กำลังดำเนินการ', 'เสร็จแล้ว', 'ไม่พบแบบ', 'ยกเลิก'];
+const ACK_REPLY = 'Admin ได้รับแจ้งแล้ว จะดำเนินการโดยเร็ว';
+const REQUEST_LIMITS = { requester: 80, department: 80, contact: 120, project: 60, doc_type: 80, rev: 30, urgency: 20, need_by: 20, detail: 2000, query: 200, file: 300, to: 10 };
+
+/** Admin ที่รับคำขอ: [{ email, name }] จาก Settings → request_admins */
+function requestAdmins_() {
+  return String(getSettings_().requestAdmins || '').split(/[,;\s]+/)
+    .map((s) => s.trim().toLowerCase()).filter((s) => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(s))
+    .filter((s, i, a) => a.indexOf(s) === i)
+    .map((email) => ({ email, name: email.split('@')[0] }));
+}
+
+/** รายชื่อ Admin สำหรับฟอร์มในหน้าเว็บ — ส่งแค่ชื่อ (ส่วนหน้า @) ไม่ส่งอีเมล */
+function requestAdminChoices_() {
+  try { return requestAdmins_().map((a, i) => ({ id: String(i), name: a.name })); } catch (e) { return []; }
+}
+
+function submitRequest(token, form) {
+  checkAccess_(token);
+  form = form || {};
+  const v = {};
+  Object.keys(REQUEST_LIMITS).forEach((k) => { v[k] = String(form[k] == null ? '' : form[k]).replace(/\s+/g, ' ').trim().slice(0, REQUEST_LIMITS[k]); });
+  v.detail = String(form.detail || '').trim().slice(0, REQUEST_LIMITS.detail); // คงการขึ้นบรรทัดใหม่
+  const kind = REQUEST_KINDS[form.kind] ? form.kind : 'request';
+  if (!v.requester) throw new Error('กรุณาใส่ชื่อผู้ขอ');
+  if (!v.contact) throw new Error('กรุณาใส่ช่องทางติดต่อกลับ (อีเมลหรือเบอร์โทร)');
+  if (!v.project && !v.detail) throw new Error('กรุณาใส่เลขงาน/โปรเจกต์ หรือรายละเอียดแบบที่ต้องการ');
+  if (v.need_by && !/^\d{4}-\d{2}-\d{2}$/.test(v.need_by)) v.need_by = '';
+  const admins = requestAdmins_();
+  const pick = /^\d+$/.test(v.to) && admins[Number(v.to)] ? [admins[Number(v.to)]] : admins; // ไม่เลือก / "ทุกคน" = ส่งทุกคน
+
+  // กันส่งรัว: ทั้งระบบไม่เกิน 30 คำขอ / 10 นาที
+  const cache = CacheService.getScriptCache();
+  const recent = Number(cache.get('req_recent') || 0);
+  if (recent >= 30) throw new Error('มีคำขอเข้ามามากเกินไป ลองใหม่ในอีกสักครู่');
+  cache.put('req_recent', String(recent + 1), 600);
+
+  const now = new Date();
+  const id = 'R' + Utilities.formatDate(now, 'Asia/Bangkok', 'yyMMdd') + '-' +
+    Utilities.getUuid().replace(/-/g, '').slice(0, 6).toUpperCase();
+  const row = {
+    id, created_at: now.toISOString(), kind: REQUEST_KINDS[kind], status: REQUEST_STATUSES[0],
+    requester: v.requester, department: v.department, contact: v.contact, project: v.project, doc_type: v.doc_type,
+    rev: v.rev, urgency: v.urgency === 'urgent' ? 'ด่วน' : 'ปกติ', need_by: v.need_by,
+    detail: v.detail + (v.file ? `\n[ไฟล์ที่แจ้ง: ${v.file}]` : ''), query: v.query,
+    handled_by: '', reply: '', file_link: '', updated_at: now.toISOString(),
+    assigned_to: pick.length === admins.length && admins.length > 1 ? 'ทุกคน' : pick.map((a) => a.email).join(', '),
+  };
+  const sheet = requestsSheet_();
+  const lock = LockService.getScriptLock();
+  lock.waitLock(10000);
+  try {
+    sheet.appendRow(SCHEMA.Requests.map((k) => sheetSafe_(row[k])));
+  } finally {
+    lock.releaseLock();
+  }
+  const mail = notifyRequest_(row, pick, admins);
+  // บอกหน้าเว็บว่าแจ้ง Admin ทางอีเมลสำเร็จไหม (ไม่ส่งรายละเอียด error ไปหน้าเว็บ — ดูใน sheet Logs)
+  return { id, notified: mail.sent, mailFailed: mail.failed.length > 0 || !admins.length };
+}
+
+function getMyRequests(token, ids) {
+  checkAccess_(token);
+  const want = new Set((Array.isArray(ids) ? ids : []).slice(0, 50).map(String));
+  if (!want.size) return [];
+  return readRequests_().filter((r) => want.has(r.id)).map((r) => ({
+    id: r.id, created_at: r.created_at, kind: r.kind, status: r.status || REQUEST_STATUSES[0],
+    project: r.project, doc_type: r.doc_type, reply: r.reply,
+    file_link: /^https:\/\//i.test(r.file_link) ? r.file_link : '', updated_at: r.updated_at,
+  }));
+}
+
+function requestsSheet_() {
+  const sheet = getSpreadsheet_().getSheetByName('Requests');
+  if (!sheet) throw new Error('ยังไม่มี sheet Requests — ผู้ดูแลต้องรันเมนู "1. ติดตั้ง / อัปเดตระบบ" อีกครั้ง');
+  return sheet;
+}
+
+/** ทุกแถวของ Requests → [{ ...คอลัมน์, _row }] */
+function readRequests_() {
+  const sheet = requestsSheet_();
+  const last = sheet.getLastRow();
+  if (last < 2) return [];
+  const cols = SCHEMA.Requests;
+  return sheet.getRange(2, 1, last - 1, cols.length).getValues().map((r, i) => {
+    const o = { _row: i + 2 };
+    cols.forEach((k, j) => { const x = r[j]; o[k] = x instanceof Date ? x.toISOString() : String(x == null ? '' : x); });
+    return o;
+  });
+}
+
+function writeRequest_(req, changes) {
+  const sheet = requestsSheet_();
+  Object.keys(changes).forEach((k) => {
+    const col = SCHEMA.Requests.indexOf(k);
+    if (col >= 0) sheet.getRange(req._row, col + 1).setValue(sheetSafe_(changes[k]));
+  });
+}
+
+/** กันสูตรใน Sheet: ข้อความที่ขึ้นต้นด้วย = + - @ ให้เป็นข้อความธรรมดา */
+function sheetSafe_(v) {
+  const s = String(v == null ? '' : v);
+  return /^[=+\-@]/.test(s) ? "'" + s : s;
+}
+
+// ---------- ลายเซ็นลิงก์ในอีเมล ----------
+
+function ackSecret_() {
+  const p = props_();
+  let s = p.getProperty('ACK_SECRET');
+  if (!s) { s = Utilities.getUuid() + Utilities.getUuid(); p.setProperty('ACK_SECRET', s); }
+  return s;
+}
+
+function ackSig_(id, adminIndex) {
+  const bytes = Utilities.computeHmacSha256Signature(`${id}|${adminIndex}`, ackSecret_());
+  return Utilities.base64EncodeWebSafe(bytes).replace(/=+$/, '').slice(0, 32);
+}
+
+function ackLink_(id, adminIndex) {
+  const base = webAppUrl_();
+  return base ? `${base}?ack=${encodeURIComponent(id)}&a=${adminIndex}&sig=${ackSig_(id, adminIndex)}` : '';
+}
+
+/** ตรวจลิงก์ → { admin, req } หรือ throw */
+function verifyAck_(id, a, sig) {
+  const admins = requestAdmins_();
+  const admin = admins[Number(a)];
+  if (!/^\d+$/.test(String(a)) || !admin || String(sig || '') !== ackSig_(String(id), String(a))) {
+    throw new Error('ลิงก์ไม่ถูกต้องหรือหมดอายุ (รายชื่อ Admin อาจถูกแก้ไข) — จัดการคำขอใน sheet Requests แทน');
+  }
+  const req = readRequests_().find((r) => r.id === String(id));
+  if (!req) throw new Error('ไม่พบคำขอ ' + id);
+  return { admin, req };
+}
+
+/** เปิดจากปุ่มในอีเมล: รับทราบคำขอ (ครั้งแรก) แล้วแสดงหน้าจัดการคำขอ */
+function ackPage_(p) {
+  let model;
+  try {
+    const { admin, req } = verifyAck_(p.ack, p.a, p.sig);
+    let justAcked = false;
+    if (req.status === REQUEST_STATUSES[0]) {
+      const changes = { status: 'รับทราบแล้ว', handled_by: admin.email, reply: ACK_REPLY, updated_at: new Date().toISOString() };
+      writeRequest_(req, changes);
+      Object.assign(req, changes);
+      justAcked = true;
+      log_('INFO', `คำขอ ${req.id}: ${admin.email} รับทราบจากอีเมล`);
+      flushLogs_();
+    }
+    model = { ok: true, justAcked, admin: admin.name, req, auth: { id: req.id, a: String(p.a), sig: String(p.sig) } };
+  } catch (err) {
+    model = { ok: false, error: err.message };
+  }
+  return HtmlService.createHtmlOutput(adminPageHtml_(model))
+    .setTitle('คำขอแบบ — ' + (model.req ? model.req.id : ''))
+    .addMetaTag('viewport', 'width=device-width, initial-scale=1');
+}
+
+/** Admin เปลี่ยนสถานะ / ข้อความถึงผู้ขอ / ลิงก์แบบ จากหน้าจัดการคำขอ */
+function adminUpdateRequest(auth, update) {
+  auth = auth || {};
+  update = update || {};
+  const { admin, req } = verifyAck_(auth.id, auth.a, auth.sig);
+  const status = REQUEST_STATUSES.includes(update.status) ? update.status : req.status;
+  const link = String(update.file_link || '').trim();
+  if (link && !/^https:\/\//i.test(link)) throw new Error('ลิงก์แบบต้องขึ้นต้นด้วย https://');
+  const changes = {
+    status, handled_by: admin.email,
+    reply: String(update.reply == null ? req.reply : update.reply).trim().slice(0, 1000),
+    file_link: link.slice(0, 1000), updated_at: new Date().toISOString(),
+  };
+  writeRequest_(req, changes);
+  log_('INFO', `คำขอ ${req.id}: ${admin.email} เปลี่ยนสถานะเป็น "${status}"`);
+  flushLogs_();
+  return { status: changes.status, reply: changes.reply, file_link: changes.file_link, handled_by: admin.name };
+}
+
+// ---------- อีเมลถึง Admin ----------
+
+/** ส่งอีเมลถึง Admin ที่เลือก → { sent, failed: [{ email, error }] } */
+function notifyRequest_(row, to, admins) {
+  const result = { sent: 0, failed: [] };
+  if (!to.length) {
+    log_('WARN', `คำขอ ${row.id}: ยังไม่ได้ตั้ง request_admins ใน Settings — ไม่ได้ส่งอีเมลถึง Admin`);
+    flushLogs_();
+    return result;
+  }
+  const title = getSettings_().siteTitle;
+  const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+  const fields = [
+    ['เลขงาน / โปรเจกต์', row.project], ['ประเภทแบบ', row.doc_type], ['Rev', row.rev || 'ล่าสุด'],
+    ['ความเร่งด่วน', row.urgency + (row.need_by ? ` · ต้องการภายใน ${row.need_by}` : '')],
+    ['ผู้ขอ', `${row.requester}${row.department ? ` (${row.department})` : ''}`], ['ติดต่อกลับ', row.contact],
+    ['ส่งถึง', row.assigned_to || 'ทุกคน'], ['คำที่ค้นก่อนขอ', row.query],
+  ];
+  to.forEach((admin) => {
+    const i = admins.indexOf(admin);
+    const link = ackLink_(row.id, i);
+    const text = [`${row.kind} ${row.id}${row.urgency === 'ด่วน' ? ' (ด่วน)' : ''}`, '']
+      .concat(fields.map(([k, v]) => `${k}: ${v || '-'}`), ['', row.detail || '', '',
+        link ? `รับทราบคำขอ: ${link}` : 'ยังไม่ได้ Deploy เว็บแอป — จัดการคำขอใน sheet Requests']).join('\n');
+    const html = `<div style="font-family:Arial,sans-serif;font-size:14px;color:#141413;max-width:560px">
+      <p style="margin:0 0 4px;color:#6c6a64">${esc(title)}</p>
+      <h2 style="margin:0 0 12px;font-size:20px">${esc(row.kind)} ${esc(row.project || '')}${row.urgency === 'ด่วน' ? ' <span style="color:#c64545">· ด่วน</span>' : ''}</h2>
+      <table style="border-collapse:collapse;width:100%">${fields.map(([k, v]) =>
+        `<tr><td style="padding:4px 12px 4px 0;color:#6c6a64;white-space:nowrap;vertical-align:top">${esc(k)}</td><td style="padding:4px 0">${esc(v || '-')}</td></tr>`).join('')}</table>
+      ${row.detail ? `<p style="white-space:pre-wrap;background:#f5f0e8;border-radius:8px;padding:10px 12px">${esc(row.detail)}</p>` : ''}
+      ${link ? `<p style="margin:20px 0"><a href="${esc(link)}" style="background:#a9583e;color:#fff;text-decoration:none;padding:12px 20px;border-radius:8px;display:inline-block;font-weight:bold">รับทราบคำขอ</a></p>
+      <p style="color:#6c6a64;font-size:12px">กดแล้วสถานะเปลี่ยนเป็น “รับทราบแล้ว” และผู้ขอเห็นข้อความ “${esc(ACK_REPLY)}” · ในหน้าที่เปิดขึ้นเปลี่ยนสถานะต่อ (กำลังดำเนินการ / เสร็จแล้ว / ไม่พบแบบ) และใส่ลิงก์แบบได้</p>`
+        : '<p>ยังไม่ได้ Deploy เว็บแอป — จัดการคำขอใน sheet Requests</p>'}
+      <p style="color:#6c6a64;font-size:12px">เลขที่คำขอ ${esc(row.id)}</p></div>`;
+    try {
+      MailApp.sendEmail({ to: admin.email, subject: `[${title}] ${row.kind}: ${row.project || row.doc_type || row.id}${row.urgency === 'ด่วน' ? ' (ด่วน)' : ''}`,
+        body: text, htmlBody: html, name: title });
+      result.sent++;
+    } catch (err) {
+      result.failed.push({ email: admin.email, error: err.message });
+      log_('WARN', `ส่งอีเมลแจ้งคำขอ ${row.id} ถึง ${admin.email} ไม่สำเร็จ: ${mailErrorHint_(err.message)}`);
+    }
+  });
+  if (result.sent) log_('INFO', `คำขอ ${row.id}: ส่งอีเมลถึง Admin ${result.sent} คน`);
+  flushLogs_();
+  return result;
+}
+
+/** ข้อความ error ของ MailApp + วิธีแก้ */
+function mailErrorHint_(message) {
+  const m = String(message || '');
+  if (/permission|script\.send_mail|authori[sz]/i.test(m)) {
+    return `${m} → Script ยังไม่ได้รับสิทธิ์ส่งอีเมล: วางไฟล์ appsscript.json ใหม่จาก dist/ (มี script.send_mail) ` +
+      'แล้วรันเมนู "ทดสอบ → ส่งอีเมลถึง Admin" กดอนุญาต จากนั้น Deploy → Manage deployments → New version';
+  }
+  if (/limit|quota|too many/i.test(m)) return `${m} → ส่งอีเมลเกินโควตาวันนี้ของบัญชีที่ติดตั้ง Script (Gmail ~100 ผู้รับ/วัน) ลองใหม่พรุ่งนี้`;
+  if (/invalid email/i.test(m)) return `${m} → ตรวจอีเมลใน Settings → request_admins`;
+  return m;
+}
+
+/** เมนู "ทดสอบ → ส่งอีเมลถึง Admin": ส่งอีเมลทดสอบถึง Admin ทุกคน แล้วรายงานผลรายคน (ใช้ขอสิทธิ์ส่งอีเมลครั้งแรกด้วย) */
+function testAdminEmail() {
+  requireOwner_();
+  const admins = requestAdmins_();
+  if (!admins.length) throw new Error('ยังไม่ได้ตั้ง Admin: sheet Settings → request_admins ใส่อีเมลคั่นด้วย ,');
+  const lines = [];
+  let quota = null;
+  try { quota = MailApp.getRemainingDailyQuota(); } catch (err) { throw new Error(mailErrorHint_(err.message)); }
+  const url = webAppUrl_();
+  lines.push(`ส่งอีเมลได้อีก ${quota} ผู้รับวันนี้ · ลิงก์เว็บแอป: ${url || '⚠️ ยังไม่ได้ Deploy (ปุ่มรับทราบในอีเมลจะใช้ไม่ได้)'}`, '');
+  const title = getSettings_().siteTitle;
+  admins.forEach((a) => {
+    try {
+      MailApp.sendEmail({ to: a.email, subject: `[${title}] ทดสอบอีเมลแจ้งคำขอแบบ`, name: title,
+        body: `อีเมลทดสอบจาก ${title}
+ถ้าได้รับอีเมลนี้ แปลว่าระบบส่งคำขอแบบถึงคุณได้แล้ว` + (url ? `
+
+หน้าเว็บ: ${url}` : '') });
+      lines.push(`✅ ${a.email}`);
+    } catch (err) {
+      lines.push(`❌ ${a.email} — ${mailErrorHint_(err.message)}`);
+    }
+  });
+  lines.push('', 'ถ้า ✅ แต่ไม่ได้รับ: ดูในโฟลเดอร์ Junk / Quarantine ของ Outlook หรือให้ IT อนุญาตผู้ส่งนี้');
+  return lines.join('\n');
+}
+
+// ---------- หน้าจัดการคำขอ (เปิดจากอีเมล) ----------
+
+function adminPageHtml_(m) {
+  const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+  const css = `body{margin:0;background:#faf9f5;color:#141413;font:15px/1.55 Inter,"IBM Plex Sans Thai",-apple-system,"Segoe UI",sans-serif}
+    .w{max-width:560px;margin:0 auto;padding:32px 16px}.card{background:#fff;border:1px solid #e6dfd8;border-radius:12px;padding:20px 22px}
+    h1{font:400 26px/1.25 Georgia,serif;margin:0 0 6px}.muted{color:#6c6a64;font-size:13px}.ok{background:#e3f1ec;color:#24604f;border-radius:8px;padding:10px 12px;margin:0 0 16px}
+    .err{background:#f9e3e3;color:#8a2b2b;border-radius:8px;padding:10px 12px}dl{display:grid;grid-template-columns:120px 1fr;gap:6px 12px;margin:14px 0}dt{color:#6c6a64}dd{margin:0}
+    .detail{white-space:pre-wrap;background:#f5f0e8;border-radius:8px;padding:10px 12px;margin:0 0 14px}label{display:block;font-weight:500;font-size:13px;margin:12px 0 6px}
+    .st{display:flex;flex-wrap:wrap;gap:6px}.st label{margin:0;font-weight:400}.st input{position:absolute;opacity:0}.st span{display:inline-block;padding:7px 12px;border:1px solid #e6dfd8;border-radius:999px;cursor:pointer}
+    .st input:checked+span{background:#141413;color:#fff;border-color:#141413}input[type=text],textarea{width:100%;box-sizing:border-box;border:1px solid #e6dfd8;border-radius:8px;padding:9px 11px;font:inherit}
+    textarea{height:80px}button{margin-top:16px;height:42px;padding:0 20px;border:0;border-radius:8px;background:#a9583e;color:#fff;font-family:inherit;font-size:14px;font-weight:500;cursor:pointer}#msg{margin-left:10px;font-size:13px}`;
+  if (!m.ok) return `<style>${css}</style><div class="w"><div class="card"><h1>เปิดคำขอไม่ได้</h1><p class="err">${esc(m.error)}</p></div></div>`;
+  const r = m.req;
+  const rows = [['ประเภท', r.kind], ['เลขงาน', r.project], ['ประเภทแบบ', r.doc_type], ['Rev', r.rev || 'ล่าสุด'],
+    ['ความเร่งด่วน', r.urgency + (r.need_by ? ' · ภายใน ' + r.need_by : '')], ['ผู้ขอ', r.requester + (r.department ? ` (${r.department})` : '')],
+    ['ติดต่อ', r.contact], ['ส่งเมื่อ', r.created_at.replace('T', ' ').slice(0, 16)]];
+  return `<style>${css}</style><div class="w">
+    ${m.justAcked ? `<p class="ok">✓ รับทราบคำขอแล้ว — ผู้ขอเห็นสถานะ “รับทราบแล้ว” และข้อความ “${esc(ACK_REPLY)}”</p>`
+      : `<p class="muted">สถานะปัจจุบัน: <b>${esc(r.status)}</b>${r.handled_by ? ' · โดย ' + esc(r.handled_by) : ''}</p>`}
+    <div class="card"><p class="muted" style="margin:0">${esc(r.id)}</p><h1>${esc(r.kind)} ${esc(r.project)}</h1>
+      <dl>${rows.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v || '-')}</dd>`).join('')}</dl>
+      ${r.detail ? `<div class="detail">${esc(r.detail)}</div>` : ''}
+      <form id="f">
+        <label>เปลี่ยนสถานะ</label><div class="st">${REQUEST_STATUSES.slice(1).map((s) =>
+          `<label><input type="radio" name="status" value="${esc(s)}" ${s === r.status ? 'checked' : ''}><span>${esc(s)}</span></label>`).join('')}</div>
+        <label for="reply">ข้อความถึงผู้ขอ</label><textarea id="reply" name="reply">${esc(r.reply)}</textarea>
+        <label for="link">ลิงก์แบบ (เมื่อเพิ่มเข้าระบบแล้ว)</label><input type="text" id="link" name="file_link" value="${esc(r.file_link)}" placeholder="https://…">
+        <button type="submit">บันทึก</button><span id="msg"></span></form></div>
+    <p class="muted">ผู้ขอดูสถานะได้ที่หน้าเว็บ → ขอแบบ → คำขอของฉัน</p></div>
+    <script>
+      const auth = ${JSON.stringify(m.auth).replace(/</g, '\\u003c')};
+      document.getElementById('f').onsubmit = (e) => {
+        e.preventDefault();
+        const d = Object.fromEntries(new FormData(e.target));
+        const msg = document.getElementById('msg'); msg.textContent = 'กำลังบันทึก…';
+        google.script.run.withSuccessHandler((r) => { msg.textContent = '✓ บันทึกแล้ว: ' + r.status; })
+          .withFailureHandler((err) => { msg.textContent = err.message; }).adminUpdateRequest(auth, d);
+      };
+    </script>`;
+}
+
 // ==================== WebApp.js ====================
 
 /**
  * หน้าเว็บ (Deploy → Web app) — ชื่อไฟล์ HTML ใน Apps Script ต้องตรงกับชื่อที่ส่งให้ createHtmlOutputFromFile
  * (ตัวพิมพ์เล็ก/ใหญ่มีผล: ไฟล์ "index.html" → 'index')
  */
-function doGet() {
+function doGet(e) {
+  const p = (e && e.parameter) || {};
+  if (p.ack) return ackPage_(p); // ปุ่ม "รับทราบคำขอ" ในอีเมลถึง Admin (Requests.js)
+  let title = APP_NAME;
+  try { title = getSettings_().siteTitle; } catch (e) { /* ยังไม่ได้ติดตั้ง */ }
   return HtmlService.createHtmlOutputFromFile('index')
-    .setTitle(APP_NAME)
-    .addMetaTag('viewport', 'width=device-width, initial-scale=1');
+    .setTitle(title)
+    .addMetaTag('viewport', 'width=device-width, initial-scale=1')
+    // ให้ฝัง (iframe) ในเว็บอื่นได้ เช่นหน้ารวมโปรแกรมของบริษัท — ลิงก์ ?q=… / ?f=… / ?file=… เปิดหน้าที่ต้องการได้ทันที
+    .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL);
 }
 
 // ==================== Menu.js ====================
@@ -995,7 +1608,8 @@ function onOpen() {
     .addItem('ลองแตกข้อความไฟล์ที่ล้มเหลวใหม่', 'menuRetryFailed')
     .addSubMenu(ui.createMenu('ทดสอบ')
       .addItem('เชื่อมต่อแหล่งเอกสาร', 'menuTestConnection')
-      .addItem('แตกข้อความ (OCR) ไฟล์แรก', 'menuTestExtract'))
+      .addItem('แตกข้อความ (OCR) ไฟล์แรก', 'menuTestExtract')
+      .addItem('ส่งอีเมลถึง Admin', 'menuTestEmail'))
     .addToUi();
 }
 
@@ -1012,6 +1626,7 @@ function runMenu_(title, fn) {
 function menuInstall() { runMenu_('ติดตั้งระบบ', () => setup()); }
 function menuTestConnection() { runMenu_('ทดสอบเชื่อมต่อแหล่งเอกสาร', () => testConnection()); }
 function menuTestExtract() { runMenu_('ทดสอบแตกข้อความ', () => testExtract()); }
+function menuTestEmail() { runMenu_('ทดสอบส่งอีเมลถึง Admin', () => testAdminEmail()); }
 
 function menuSync() {
   runMenu_('Sync', () => {
@@ -1048,6 +1663,7 @@ function menuOpenWebApp() {
 
 const CONFIG_FIELDS = [
   { key: 'SOURCE', label: 'แหล่งเอกสาร: ลิงก์โฟลเดอร์ Google Drive (หรือลิงก์ OneDrive)', secret: false },
+  { key: 'FILE_LIST', label: 'OneDrive แบบไม่มี App จาก IT — ลิงก์ไฟล์รายการ Excel (OneDrive แบบ Anyone with the link หรือ Google Drive)', secret: false },
   { key: 'SITE_PASSWORD', label: 'รหัสเข้าหน้าเว็บค้นหา (ไม่บังคับ)', secret: true },
   { key: 'TENANT_ID', label: 'OneDrive เท่านั้น — Directory (tenant) ID', secret: false },
   { key: 'CLIENT_ID', label: 'OneDrive เท่านั้น — Application (client) ID', secret: false },
@@ -1076,7 +1692,8 @@ function menuSettings() {
         button { height: 36px; padding: 0 18px; border: 0; border-radius: 8px; background: #cc785c; color: #fff; font-size: 14px; cursor: pointer; }
         #msg { margin-left: 10px; font-size: 13px; }
       </style>
-      <p>ใช้โฟลเดอร์ Google Drive ไม่ต้องกรอก 3 ช่องล่าง · ช่องรหัสที่เว้นว่างจะใช้ค่าเดิม · พิมพ์ - เพื่อลบค่า</p>
+      <p>Google Drive: กรอกแค่ช่องแรก · OneDrive + ไฟล์รายการ: กรอกช่องแรก (ลิงก์โฟลเดอร์ OneDrive) และช่องที่ 2 ไม่ต้องกรอก 3 ช่องล่าง ·
+        ช่องรหัสที่เว้นว่างจะใช้ค่าเดิม · พิมพ์ - เพื่อลบค่า</p>
       <form id="f">${fields}<button type="submit">บันทึก</button><span id="msg"></span></form>
       <script>
         document.getElementById('f').onsubmit = (e) => {
@@ -1088,7 +1705,7 @@ function menuSettings() {
             .withFailureHandler((err) => { document.getElementById('msg').textContent = err.message; })
             .saveSettingsFromDialog(data);
         };
-      </script>`).setWidth(440).setHeight(470);
+      </script>`).setWidth(440).setHeight(560);
     SpreadsheetApp.getUi().showModalDialog(html, 'ตั้งค่า SearchDocSystem');
     return '';
   });
@@ -1126,13 +1743,22 @@ function setup() {
     let sheet = ss.getSheetByName(name);
     if (!sheet) sheet = ss.insertSheet(name);
     const existing = sheet.getLastColumn() ? sheet.getRange(1, 1, 1, sheet.getLastColumn()).getValues()[0].map(String) : [];
-    if (existing.filter(Boolean).length && existing.slice(0, headers.length).join() !== headers.join()) {
+    const used = existing.filter(Boolean);
+    // คอลัมน์ใหม่เพิ่มต่อท้ายได้ (sheet เดิมต้องตรงกับส่วนต้นของหัวคอลัมน์)
+    if (used.length && (used.length > headers.length || used.join() !== headers.slice(0, used.length).join())) {
       throw new Error(`sheet "${name}" มีหัวคอลัมน์ไม่ตรงกับระบบ — เปลี่ยนชื่อ sheet เดิมก่อนแล้วรันใหม่`);
     }
     sheet.getRange(1, 1, 1, headers.length).setValues([headers]).setFontWeight('bold').setBackground('#efe9de');
     sheet.getRange(1, 1, sheet.getMaxRows(), headers.length).setNumberFormat('@');
     sheet.setFrozenRows(1);
   });
+
+  // sheet Requests: ช่อง status เป็นรายการให้เลือก
+  const req = ss.getSheetByName('Requests');
+  if (req && SpreadsheetApp.newDataValidation) {
+    req.getRange(2, SCHEMA.Requests.indexOf('status') + 1, req.getMaxRows() - 1, 1)
+      .setDataValidation(SpreadsheetApp.newDataValidation().requireValueInList(REQUEST_STATUSES, true).build());
+  }
 
   const settings = ss.getSheetByName('Settings');
   const keys = settings.getLastRow() > 1 ? settings.getRange(2, 1, settings.getLastRow() - 1, 1).getValues().map((r) => String(r[0])) : [];
@@ -1191,17 +1817,23 @@ function testConnection() {
     lines.push('✅ ขอ token จาก Microsoft Entra ID สำเร็จ');
   }
   const source = describeSource_();
-  lines.push(`✅ เปิดโฟลเดอร์ ${sourceLabel_(kind)} ได้: "${source.name}"`);
+  if (kind === 'list') lines.push(`✅ อ่านไฟล์รายการ "${source.listName}" ได้ · โฟลเดอร์ OneDrive: "${source.name}"`);
+  else lines.push(`✅ เปิดโฟลเดอร์ ${sourceLabel_(kind)} ได้: "${source.name}"`);
   const items = listSource_();
   const exts = getSettings_().fileExtensions;
-  const supported = items.filter((f) => exts.includes(f.ext)).length;
-  lines.push(`พบ ${items.length} ไฟล์ (อ่านเนื้อหาได้ ${supported} ไฟล์)${items.length > 15 ? ' — แสดง 15 ไฟล์แรก' : ''}:`, '');
+  const supported = items.filter((f) => !f.nameOnly && exts.includes(f.ext)).length;
+  if (kind === 'list' && !items.length) {
+    lines.push('⚠️ ไม่พบไฟล์ใต้โฟลเดอร์นี้ในไฟล์รายการ — ตรวจว่าคอลัมน์ Folder Path มีชื่อโฟลเดอร์ "' + source.name + '"');
+  }
+  lines.push(`พบ ${items.length} ไฟล์ (${kind === 'list' ? 'ค้นจากชื่อไฟล์และโฟลเดอร์' : `อ่านเนื้อหาได้ ${supported} ไฟล์`})` +
+    `${items.length > 15 ? ' — แสดง 15 ไฟล์แรก' : ''}:`, '');
   items.slice(0, 15).forEach((f) => lines.push(`• ${f.path ? f.path + '/' : ''}${f.name}`));
   return lines.join('\n');
 }
 
 function testExtract() {
   requireOwner_();
+  if (!sourceCanExtract_()) throw new Error('แหล่งเอกสารแบบไฟล์รายการค้นได้จากชื่อไฟล์และโฟลเดอร์เท่านั้น ไม่มีการแตกข้อความ');
   const exts = getSettings_().fileExtensions;
   const files = listSource_().filter((f) => exts.includes(f.ext));
   const file = files.find((f) => f.ext === 'pdf') || files[0];

@@ -17,8 +17,8 @@ const DIST = path.join(ROOT, 'dist');
 
 // ลำดับไฟล์ใน Code.gs (ใน GAS ทุกไฟล์อยู่ global scope เดียวกัน ลำดับมีผลแค่การอ่าน)
 const SERVER_FILES = [
-  'Config.js', 'Repo.js', 'Source.js', 'Graph.js', 'Extract.js', 'Sync.js', 'SearchIndex.js',
-  'Api.js', 'WebApp.js', 'Menu.js', 'Setup.js',
+  'Config.js', 'Repo.js', 'Source.js', 'ListSource.js', 'Graph.js', 'Extract.js', 'Sync.js', 'SearchIndex.js',
+  'Api.js', 'Requests.js', 'WebApp.js', 'Menu.js', 'Setup.js',
 ];
 
 function buildCode() {

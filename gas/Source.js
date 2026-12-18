@@ -3,6 +3,8 @@
  *   Google Drive : ลิงก์โฟลเดอร์ https://drive.google.com/drive/folders/<ID> หรือ ID ของโฟลเดอร์
  *                  อ่านด้วยสิทธิ์ของบัญชีที่ติดตั้ง Script ไม่ต้องใช้ App จาก IT
  *   OneDrive     : ลิงก์แชร์ OneDrive, URL จาก browser หรือ อีเมล:/path — ต้องมี App ใน Entra ID (Graph.js)
+ *   ไฟล์รายการ   : SOURCE = ลิงก์โฟลเดอร์ OneDrive + FILE_LIST = ไฟล์ Excel/Google Sheet ใน Google Drive ที่มีรายการไฟล์
+ *                  (สร้างด้วย Excel Power Query) — ไม่ต้องใช้ App จาก IT, ค้นได้จากชื่อไฟล์และโฟลเดอร์ (ListSource.js)
  *
  * ทุกแบบคืนรายการไฟล์ในรูปแบบเดียวกัน:
  *   { id, name, ext, path, size, modified, modifiedBy, webUrl, changeKey }
@@ -17,7 +19,8 @@ const GDRIVE_FIELDS = 'nextPageToken, files(id, name, mimeType, size, modifiedTi
 
 function getSourceKind_() {
   const input = (props_().getProperty('SOURCE') || '').trim();
-  return parseDriveFolderId_(input) ? 'gdrive' : 'onedrive';
+  if (parseDriveFolderId_(input)) return 'gdrive';
+  return (props_().getProperty('FILE_LIST') || '').trim() ? 'list' : 'onedrive';
 }
 
 /** ID ของโฟลเดอร์ Google Drive จากลิงก์หรือ ID ตรง ๆ — ไม่ใช่ Google Drive คืน '' */
@@ -33,10 +36,16 @@ function sourceLabel_(kind) {
   return kind === 'gdrive' ? 'Google Drive' : 'OneDrive';
 }
 
+/** แหล่งเอกสารนี้แตกเนื้อหาไฟล์ได้ไหม (ไฟล์รายการมีแค่ชื่อ/โฟลเดอร์ ระบบดาวน์โหลดไฟล์ไม่ได้) */
+function sourceCanExtract_() {
+  return getSourceKind_() !== 'list';
+}
+
 /** ข้อมูลโฟลเดอร์ต้นทาง { kind, name } — ตรวจว่าเปิดได้ */
 function describeSource_() {
   const kind = getSourceKind_();
   if (kind === 'onedrive') return { kind, name: getSource_().name };
+  if (kind === 'list') return describeListSource_();
   const id = parseDriveFolderId_(props_().getProperty('SOURCE'));
   let folder;
   try {
@@ -45,11 +54,14 @@ function describeSource_() {
     throw new Error(`เปิดโฟลเดอร์ Google Drive ไม่ได้ — ตรวจว่าบัญชีที่ติดตั้ง Script มีสิทธิ์ดูโฟลเดอร์นี้ (${err.message})`);
   }
   if (folder.mimeType !== 'application/vnd.google-apps.folder') throw new Error(`"${folder.name}" ไม่ใช่โฟลเดอร์`);
+  props_().setProperty('SOURCE_NAME', folder.name);
   return { kind, name: folder.name };
 }
 
 function listSource_() {
-  return getSourceKind_() === 'gdrive' ? listDriveFolder_() : listOneDrive_();
+  const kind = getSourceKind_();
+  if (kind === 'gdrive') return listDriveFolder_();
+  return kind === 'list' ? listFromFileList_() : listOneDrive_();
 }
 
 /** แตกข้อความของไฟล์ในแหล่งเอกสาร */
@@ -67,6 +79,9 @@ function extractFromSource_(row) {
 function listDriveFolder_() {
   const rootId = parseDriveFolderId_(props_().getProperty('SOURCE'));
   const ownFolder = props_().getProperty('DRIVE_ROOT_ID'); // โฟลเดอร์ของระบบเอง ห้ามนำมา index
+  try { // ชื่อโฟลเดอร์ต้นทางสำหรับแสดงบนหน้าเว็บ
+    props_().setProperty('SOURCE_NAME', Drive.Files.get(rootId, { fields: 'name', supportsAllDrives: true }).name || '');
+  } catch (e) { /* ไม่สำคัญ — รายการไฟล์ด้านล่างจะแจ้ง error จริงถ้าเปิดโฟลเดอร์ไม่ได้ */ }
   const out = [];
   const queue = [{ id: rootId, path: '' }];
   let folders = 0;

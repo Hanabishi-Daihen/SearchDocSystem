@@ -24,10 +24,10 @@ test('ไม่มี client secret ฝังในโค้ด', () => {
   assert.doesNotMatch(all, /client_secret['"]?\s*[:=]\s*['"][A-Za-z0-9~._-]{20,}/i);
 });
 
-test('หน้าเว็บเรียกเฉพาะฟังก์ชันที่มีใน Api.js', () => {
+test('หน้าเว็บเรียกเฉพาะฟังก์ชันที่มีใน Api.js / Requests.js (ฟังก์ชันที่ตั้งใจเปิดให้หน้าเว็บ)', () => {
   const html = buildAll()['index.html'];
   const called = [...html.matchAll(/call\('(\w+)'/g)].map((m) => m[1]);
-  const api = fs.readFileSync(path.join(__dirname, '..', 'gas', 'Api.js'), 'utf8');
+  const api = ['Api.js', 'Requests.js'].map((f) => fs.readFileSync(path.join(__dirname, '..', 'gas', f), 'utf8')).join('\n');
   assert.ok(called.length >= 5);
   for (const fn of new Set(called)) assert.match(api, new RegExp(`function ${fn}\\(`), fn);
 });

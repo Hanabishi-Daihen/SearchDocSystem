@@ -9,9 +9,19 @@ function getAppInfo() {
   const manifest = getIndexManifest_();
   let lastSync = {};
   try { lastSync = JSON.parse(props_().getProperty('LAST_SYNC') || '{}'); } catch (e) { /* ยังไม่เคย sync */ }
+  const kind = getSourceKind_();
+  let settings = { siteTitle: APP_NAME };
+  try { settings = getSettings_(); } catch (e) { /* ยังไม่ได้ติดตั้ง Sheet — ใช้ค่าเริ่มต้น */ }
   return {
     name: APP_NAME,
-    source: sourceLabel_(getSourceKind_()),
+    title: settings.siteTitle,
+    webAppUrl: webAppUrl_(),
+    admins: requestAdminChoices_(), // ชื่อ Admin ให้ผู้ขอเลือกในฟอร์มขอแบบ
+    source: sourceLabel_(kind),
+    sourceKind: kind,
+    sourceName: props_().getProperty('SOURCE_NAME') || '',
+    // ลิงก์โฟลเดอร์ต้นทางใน OneDrive — หน้าเว็บใช้สร้างลิงก์เปิดดู/ดาวน์โหลด/ไปที่โฟลเดอร์ (ระบบอ่านอย่างเดียว)
+    rootUrl: kind !== 'gdrive' ? props_().getProperty('SOURCE_WEB_URL') || '' : '',
     needCode: !!props_().getProperty('SITE_PASSWORD'),
     indexVersion: manifest.version || '',
     count: manifest.count || 0,
@@ -77,4 +87,9 @@ function logSearch(token, query, results) {
   if (!q) return;
   const sheet = getSpreadsheet_().getSheetByName('SearchLog');
   if (sheet) appendRows_(sheet, [[nowIso_(), q, String(Number(results) || 0)]], 5000);
+}
+
+/** ลิงก์ของเว็บแอป (/exec) สำหรับปุ่ม "คัดลอกลิงก์" — ว่างถ้ายังไม่ได้ Deploy */
+function webAppUrl_() {
+  try { return ScriptApp.getService().getUrl() || ''; } catch (e) { return ''; }
 }

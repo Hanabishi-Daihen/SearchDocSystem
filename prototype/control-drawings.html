@@ -1,0 +1,734 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Control Drawings — ต้นแบบ</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@400;500;600&family=Inter:wght@400;500;600&family=JetBrains+Mono&family=Noto+Serif+Thai:wght@400;500&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --primary: #cc785c; --primary-active: #a9583e; --primary-soft: #f6e6df;
+    --ink: #141413; --body: #3d3d3a; --muted: #6c6a64; --muted-soft: #7d7a72;
+    --hairline: #e6dfd8; --hairline-soft: #ebe6df;
+    --canvas: #faf9f5; --surface-soft: #f5f0e8; --surface-card: #efe9de; --surface-strong: #e8e0d2;
+    --surface-dark: #181715; --on-dark: #faf9f5; --on-dark-soft: #a09d96;
+    --teal: #3f8f7f; --amber: #b9771f; --error: #c64545; --warn: #d4a017;
+    --serif: "Noto Serif Thai", "Tiempos Headline", Georgia, serif;
+    --sans: Inter, "IBM Plex Sans Thai", -apple-system, "Segoe UI", sans-serif;
+    --mono: "JetBrains Mono", ui-monospace, monospace;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body { background: var(--canvas); color: var(--body); font: 400 15px/1.55 var(--sans); display: flex; flex-direction: column; }
+  button { font: inherit; cursor: pointer; color: inherit; }
+  a { color: var(--primary-active); }
+  svg { flex: none; }
+  :focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+
+  /* ---------- top bar ---------- */
+  .top { display: flex; align-items: center; gap: 16px; padding: 0 20px; height: 64px; border-bottom: 1px solid var(--hairline); background: var(--canvas); flex: none; }
+  .brand { display: flex; align-items: center; gap: 10px; color: var(--ink); font: 600 16px/1 var(--sans); white-space: nowrap; background: none; border: 0; padding: 0; }
+  .brand small { display: block; font: 500 11px/1.3 var(--sans); color: var(--muted); letter-spacing: .3px; margin-top: 3px; }
+  .menu-btn { display: none; }
+  .search { flex: 1; max-width: 640px; display: flex; align-items: center; gap: 10px; height: 44px; padding: 0 12px; border: 1px solid var(--hairline); border-radius: 8px; background: #fff; }
+  .search:focus-within { border-color: var(--primary); box-shadow: 0 0 0 3px rgba(204,120,92,.18); }
+  .search input { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; font: 400 15px/1 var(--sans); color: var(--ink); }
+  .kbd { font: 400 12px/1 var(--mono); color: var(--muted); border: 1px solid var(--hairline); border-radius: 4px; padding: 3px 6px; background: var(--canvas); }
+  .icon-btn { width: 36px; height: 36px; border: 0; background: transparent; border-radius: 8px; display: inline-flex; align-items: center; justify-content: center; color: var(--muted); }
+  .icon-btn:hover { background: var(--surface-card); color: var(--ink); }
+  .top-right { margin-left: auto; display: flex; align-items: center; gap: 12px; white-space: nowrap; }
+  .sync { display: flex; align-items: center; gap: 8px; font: 500 13px/1.3 var(--sans); color: var(--muted); }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: #5db8a6; box-shadow: 0 0 0 3px rgba(93,184,166,.2); }
+  .ro { display: inline-flex; align-items: center; gap: 6px; font: 500 12px/1 var(--sans); color: var(--ink); background: var(--surface-card); border-radius: 9999px; padding: 6px 12px; }
+  .sample { background: var(--surface-dark); color: var(--on-dark); font: 500 12px/1.4 var(--sans); padding: 6px 20px; text-align: center; flex: none; }
+  .sample b { color: #f0b9a5; font-weight: 500; }
+
+  /* ---------- layout ---------- */
+  .app { flex: 1; min-height: 0; display: grid; grid-template-columns: 260px minmax(0, 1fr) 360px; }
+  .app.no-detail { grid-template-columns: 260px minmax(0, 1fr) 0; }
+  .side { border-right: 1px solid var(--hairline); overflow-y: auto; padding: 16px 10px 24px; background: var(--surface-soft); }
+  .main { overflow-y: auto; padding: 24px 32px 64px; }
+  .detail { border-left: 1px solid var(--hairline); overflow-y: auto; background: #fff; }
+  .no-detail .detail { display: none; }
+
+  /* ---------- tree ---------- */
+  .side h2 { font: 600 13px/1.4 var(--sans); color: var(--muted); margin: 4px 10px 10px; }
+  .tree, .tree ul { list-style: none; margin: 0; padding: 0; }
+  .tree ul { margin-left: 18px; border-left: 1px solid var(--hairline); padding-left: 4px; }
+  .node { width: 100%; display: flex; align-items: center; gap: 8px; border: 0; background: transparent; text-align: left; padding: 7px 10px; border-radius: 6px; font: 500 14px/1.3 var(--sans); color: var(--body); min-height: 36px; }
+  .node:hover { background: var(--surface-card); }
+  .node[aria-current="page"] { background: var(--surface-strong); color: var(--ink); }
+  .node .count { margin-left: auto; font: 400 12px/1 var(--sans); color: var(--muted); }
+  .chev { transition: transform .15s; color: var(--muted); }
+  .open > .node .chev { transform: rotate(90deg); }
+  .code { display: inline-flex; align-items: center; justify-content: center; min-width: 38px; height: 22px; border-radius: 5px; font: 600 11px/1 var(--sans); letter-spacing: .4px; color: #fff; padding: 0 6px; }
+  .g-EDP { background: #8a5a44; } .g-MP { background: #3f6f8f; } .g-PP { background: #a9583e; }
+  .g-RP { background: #3f8f7f; } .g-SF { background: #6b5a8f; } .g-SP { background: #5d5a52; }
+  .side-foot { margin: 18px 10px 0; padding-top: 14px; border-top: 1px solid var(--hairline); font-size: 12px; color: var(--muted); }
+
+  /* ---------- main ---------- */
+  .crumbs { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; font: 500 13px/1.4 var(--sans); color: var(--muted); margin-bottom: 8px; }
+  .crumbs button { border: 0; background: none; padding: 2px 4px; border-radius: 4px; color: var(--muted); }
+  .crumbs button:hover { color: var(--ink); background: var(--surface-card); }
+  .crumbs [aria-current] { color: var(--ink); }
+  h1 { font: 400 32px/1.2 var(--serif); color: var(--ink); margin: 0 0 6px; letter-spacing: -.4px; }
+  .sub { color: var(--muted); margin: 0 0 20px; }
+  .hero { padding: 24px 0 8px; }
+  .hero h1 { font-size: 40px; }
+  .tips { display: flex; flex-wrap: wrap; gap: 8px; margin: 18px 0 32px; }
+  .chip { border: 1px solid var(--hairline); background: #fff; border-radius: 9999px; padding: 6px 14px; font: 500 13px/1.3 var(--sans); color: var(--ink); min-height: 34px; }
+  .chip:hover { border-color: var(--primary); }
+  .chip code { font: 400 12px var(--mono); }
+  .section-title { font: 600 13px/1.4 var(--sans); color: var(--muted); margin: 28px 0 12px; }
+  .groups { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 12px; }
+  .gcard { text-align: left; border: 1px solid var(--hairline); background: #fff; border-radius: 12px; padding: 16px; display: flex; flex-direction: column; gap: 10px; min-height: 112px; }
+  .gcard:hover { border-color: var(--primary); }
+  .gcard .code { align-self: flex-start; }
+  .gcard .name { font: 500 15px/1.3 var(--sans); color: var(--ink); }
+  .gcard .meta { font-size: 13px; color: var(--muted); margin-top: auto; }
+
+  .toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 10px 0; border-bottom: 1px solid var(--hairline-soft); margin-bottom: 12px; }
+  .tab { border: 0; background: transparent; color: var(--muted); font: 500 14px/1.3 var(--sans); padding: 8px 12px; border-radius: 8px; min-height: 36px; }
+  .tab[aria-pressed="true"] { background: var(--surface-card); color: var(--ink); }
+  .tab .n { color: var(--muted-soft); margin-left: 4px; font-weight: 400; }
+  .toolbar .right { margin-left: auto; display: flex; align-items: center; gap: 12px; }
+  .check { display: inline-flex; align-items: center; gap: 6px; font: 500 13px var(--sans); color: var(--body); }
+  .check input { accent-color: var(--primary); width: 16px; height: 16px; }
+  select { border: 1px solid var(--hairline); background: #fff; color: var(--ink); border-radius: 8px; height: 36px; padding: 0 8px; font: 500 13px var(--sans); }
+
+  /* file table */
+  .ftable { width: 100%; border-collapse: collapse; }
+  .ftable th { text-align: left; font: 500 12px/1.4 var(--sans); color: var(--muted); padding: 8px 10px; border-bottom: 1px solid var(--hairline); white-space: nowrap; }
+  .ftable td { padding: 8px 10px; border-bottom: 1px solid var(--hairline-soft); vertical-align: middle; }
+  .ftable tr.row { cursor: pointer; }
+  .ftable tr.row:hover td { background: var(--surface-soft); }
+  .ftable tr.row[aria-selected="true"] td { background: var(--primary-soft); }
+  .fname { display: flex; align-items: center; gap: 12px; min-width: 0; }
+  .fname .t { font: 500 14px/1.35 var(--sans); color: var(--ink); overflow-wrap: anywhere; }
+  .fname .p { font-size: 12px; color: var(--muted); overflow-wrap: anywhere; }
+  .cell-muted { color: var(--muted); font-size: 13px; white-space: nowrap; }
+  .rev { display: inline-block; font: 600 11px/1 var(--sans); padding: 4px 7px; border-radius: 4px; background: var(--surface-card); color: var(--ink); white-space: nowrap; }
+  .rev.latest { background: #e3f1ec; color: #24604f; }
+  .acts { display: flex; gap: 4px; justify-content: flex-end; }
+  .ext { width: 34px; height: 40px; border-radius: 5px; display: flex; align-items: flex-end; justify-content: center; padding-bottom: 5px; font: 600 9px/1 var(--sans); color: #fff; letter-spacing: .4px; flex: none; }
+  .ext.pdf { background: #b5543a; } .ext.dwg { background: #3f6f8f; } .ext.dxf { background: #3f6f8f; }
+  .ext.xlsx { background: #2f7d5b; } .ext.docx { background: #3c5a99; } .ext.folder { background: #d9a441; }
+
+  /* search results */
+  .jump { display: flex; align-items: center; gap: 16px; border: 1px solid var(--primary); background: var(--primary-soft); border-radius: 12px; padding: 14px 18px; margin-bottom: 16px; }
+  .jump .txt { flex: 1; min-width: 0; }
+  .jump .t { font: 500 16px/1.3 var(--sans); color: var(--ink); }
+  .jump .m { font-size: 13px; color: var(--muted); }
+  .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 40px; padding: 0 16px; border-radius: 8px; border: 0; font: 500 14px/1 var(--sans); white-space: nowrap; text-decoration: none; }
+  .btn-primary { background: var(--primary-active); color: #fff; }
+  .btn-primary:hover { background: #8f4630; }
+  .btn-secondary { background: #fff; color: var(--ink); border: 1px solid var(--hairline); }
+  .btn-secondary:hover { border-color: var(--ink); }
+  .btn-sm { height: 32px; padding: 0 10px; font-size: 13px; }
+  .pgroup { border: 1px solid var(--hairline); border-radius: 12px; background: #fff; margin-bottom: 14px; overflow: hidden; }
+  .pgroup-head { display: flex; align-items: center; gap: 10px; padding: 10px 14px; background: var(--surface-soft); border-bottom: 1px solid var(--hairline-soft); }
+  .pgroup-head .t { font: 500 15px/1.3 var(--sans); color: var(--ink); }
+  .pgroup-head .m { font-size: 13px; color: var(--muted); }
+  .pgroup-head .btn { margin-left: auto; }
+  .pgroup .ftable td { border-bottom-color: var(--hairline-soft); }
+  .pgroup .ftable tr:last-child td { border-bottom: 0; }
+  .more { width: 100%; border: 0; background: transparent; padding: 10px; font: 500 13px var(--sans); color: var(--primary-active); border-top: 1px solid var(--hairline-soft); }
+  mark { background: rgba(232,165,90,.35); color: var(--ink); border-radius: 3px; padding: 0 1px; }
+  .empty { text-align: center; padding: 56px 16px; color: var(--muted); }
+  .empty h2 { font: 400 24px/1.3 var(--serif); color: var(--ink); margin: 12px 0 8px; }
+  .empty ul { display: inline-block; text-align: left; margin: 8px 0 16px; }
+
+  /* ---------- detail ---------- */
+  .d-head { display: flex; align-items: center; justify-content: space-between; padding: 12px 12px 0 20px; }
+  .d-head span { font: 600 13px/1.4 var(--sans); color: var(--muted); }
+  .d-body { padding: 8px 20px 28px; }
+  .thumb { border: 1px solid var(--hairline); border-radius: 10px; background: #fbfbf9; aspect-ratio: 4 / 3; display: flex; align-items: center; justify-content: center; overflow: hidden; margin-bottom: 16px; }
+  .thumb svg { width: 100%; height: 100%; }
+  .d-title { font: 500 17px/1.4 var(--sans); color: var(--ink); margin: 0 0 4px; overflow-wrap: anywhere; }
+  .d-path { font-size: 12px; color: var(--muted); margin: 0 0 14px; overflow-wrap: anywhere; }
+  .d-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 8px; }
+  .d-actions .btn { width: 100%; }
+  .d-links { display: flex; gap: 4px; margin-bottom: 16px; }
+  .d-links button { flex: 1; border: 0; background: transparent; color: var(--primary-active); font: 500 13px var(--sans); padding: 8px 4px; border-radius: 6px; min-height: 36px; }
+  .d-links button:hover { background: var(--surface-soft); }
+  .props { display: grid; grid-template-columns: 96px 1fr; gap: 6px 12px; font-size: 13px; margin: 0 0 16px; }
+  .props dt { color: var(--muted); }
+  .props dd { margin: 0; color: var(--ink); overflow-wrap: anywhere; }
+  .lock { display: flex; gap: 10px; align-items: flex-start; background: var(--surface-soft); border-radius: 8px; padding: 10px 12px; font-size: 12.5px; color: var(--body); margin-bottom: 16px; }
+  .revs { list-style: none; padding: 0; margin: 0; }
+  .revs button { width: 100%; display: flex; align-items: center; gap: 10px; border: 0; background: transparent; padding: 8px 6px; border-radius: 6px; text-align: left; font-size: 13px; color: var(--ink); min-height: 36px; }
+  .revs button:hover { background: var(--surface-soft); }
+  .revs .cell-muted { margin-left: auto; }
+  .d-empty { padding: 48px 24px; text-align: center; color: var(--muted); font-size: 14px; }
+
+  /* toast */
+  .toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); background: var(--surface-dark); color: var(--on-dark); padding: 12px 16px; border-radius: 10px; font-size: 13px; max-width: min(640px, calc(100vw - 32px)); box-shadow: 0 8px 24px rgba(0,0,0,.2); z-index: 50; }
+  .toast code { font: 400 11.5px/1.5 var(--mono); color: var(--on-dark-soft); display: block; margin-top: 4px; overflow-wrap: anywhere; }
+  .toast[hidden] { display: none; }
+  .scrim { display: none; }
+  .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+  /* ---------- responsive ---------- */
+  @media (max-width: 1180px) {
+    .app, .app.no-detail { grid-template-columns: 240px minmax(0, 1fr); }
+    .detail { position: fixed; right: 0; top: 0; bottom: 0; width: min(380px, 92vw); z-index: 40; box-shadow: -8px 0 24px rgba(0,0,0,.12); }
+    .scrim.show { display: block; position: fixed; inset: 0; background: rgba(20,20,19,.35); z-index: 30; }
+  }
+  @media (max-width: 760px) {
+    .top { padding: 0 12px; gap: 8px; height: auto; min-height: 60px; flex-wrap: wrap; padding-top: 8px; padding-bottom: 8px; }
+    .brand small, .sync span, .search .kbd { display: none; }
+    .menu-btn { display: inline-flex; }
+    .search { order: 3; flex-basis: 100%; max-width: none; }
+    .ro .lbl { display: none; }
+    .app, .app.no-detail { grid-template-columns: minmax(0, 1fr); }
+    .side { position: fixed; left: 0; top: 0; bottom: 0; width: min(300px, 86vw); z-index: 40; transform: translateX(-102%); transition: transform .2s; }
+    .side.show { transform: none; box-shadow: 8px 0 24px rgba(0,0,0,.15); }
+    .main { padding: 16px 14px 48px; }
+    .hero h1 { font-size: 30px; }
+    h1 { font-size: 26px; }
+    .detail { top: auto; left: 0; width: 100%; max-height: 86vh; border-radius: 16px 16px 0 0; border-left: 0; }
+    .ftable thead { display: none; }
+    .ftable, .ftable tbody, .ftable tr, .ftable td { display: block; width: 100%; }
+    .ftable tr.row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; border-bottom: 1px solid var(--hairline-soft); padding: 4px 0; }
+    .ftable td { border: 0; padding: 6px 8px; }
+    .ftable td.c-rev, .ftable td.c-date, .ftable td.c-size { display: none; }
+    .toolbar .right { margin-left: 0; width: 100%; justify-content: space-between; }
+  }
+  @media (prefers-reduced-motion: reduce) { .side, .chev { transition: none; } }
+</style>
+</head>
+<body>
+
+<div class="sample" role="note">ต้นแบบ UX/UI — <b>ข้อมูลตัวอย่าง</b> โครงโฟลเดอร์ตาม <b>Public / 3 CONTROL DRAWINGS</b> แต่ชื่อไฟล์และโปรเจกต์เป็นข้อมูลสมมติ · ปุ่มเปิด/ดาวน์โหลดจะแสดงลิงก์ที่ระบบจริงจะเปิด</div>
+
+<header class="top">
+  <button class="icon-btn menu-btn" id="menuBtn" aria-label="เปิดรายการโฟลเดอร์">
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
+  </button>
+  <button class="brand" id="homeBtn" aria-label="หน้าแรก">
+    <svg width="28" height="28" viewBox="0 0 28 28" aria-hidden="true"><rect x="1" y="1" width="26" height="26" rx="6" fill="#141413"/><path d="M7 19V9h6M15 9h6v10h-6zM7 14h4" stroke="#faf9f5" stroke-width="1.8" fill="none"/><circle cx="21" cy="19" r="2" fill="#cc785c"/></svg>
+    <span>Control Drawings<small>3 CONTROL DRAWINGS · OneDrive</small></span>
+  </button>
+  <label class="search" for="q">
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#6c6a64" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+    <input id="q" type="search" autocomplete="off" placeholder="ค้นหาเลขโปรเจกต์ ชื่อแบบ หรือชื่อไฟล์ เช่น PP24015, schematic" aria-label="ค้นหา">
+    <span class="kbd" aria-hidden="true">/</span>
+  </label>
+  <div class="top-right">
+    <div class="sync" title="Sync อัตโนมัติทุก 30 นาที"><i class="dot"></i><span id="syncText"></span></div>
+    <span class="ro" title="เปิดดูและดาวน์โหลดได้ แก้ไขหรือลบไม่ได้">
+      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>
+      <span class="lbl">อ่านอย่างเดียว</span>
+    </span>
+  </div>
+</header>
+
+<div class="app no-detail" id="app">
+  <nav class="side" id="side" aria-label="โฟลเดอร์"></nav>
+  <main class="main" id="main"></main>
+  <aside class="detail" id="detail" aria-label="รายละเอียดไฟล์"></aside>
+</div>
+<div class="scrim" id="scrim"></div>
+<div class="toast" id="toast" role="status" hidden></div>
+
+<script>
+'use strict';
+/* =====================================================================
+   ข้อมูลตัวอย่าง (ในระบบจริงมาจาก index ที่ sync จาก OneDrive)
+   ===================================================================== */
+const BASE = 'https://daihenelectric-my.sharepoint.com/personal/premwit_daihen_co_th/Documents/Public/3 CONTROL DRAWINGS';
+const GROUPS = [
+  { code: 'EDP', folder: 'EDPxxx Projects', label: 'EDP Projects', digits: 3, n: 8 },
+  { code: 'MP',  folder: 'MPxxxxx Projects', label: 'MP Projects', digits: 5, n: 6 },
+  { code: 'PP',  folder: 'PPxxxxx Projects', label: 'PP Projects', digits: 5, n: 26 },
+  { code: 'RP',  folder: 'RPxxxxx Projects', label: 'RP Projects', digits: 5, n: 8 },
+  { code: 'SF',  folder: 'SFxxxxx Projects', label: 'SF Projects', digits: 5, n: 1 },
+  { code: 'SP',  folder: 'SPxxxxx Projects', label: 'SP Projects', digits: 5, n: 1 },
+];
+const DRAWINGS = [
+  ['E01', 'Single Line Diagram', ['pdf']],
+  ['E02', 'Control Schematic', ['pdf', 'dwg']],
+  ['E03', 'Panel Layout', ['pdf', 'dwg']],
+  ['E04', 'Terminal Diagram', ['pdf']],
+  ['E05', 'PLC IO Wiring', ['pdf']],
+  ['E06', 'Cable Schedule', ['pdf']],
+];
+const SHEETS = ['PLC IO List', 'Wiring List', 'BOM', 'Nameplate List'];
+const PEOPLE = ['premwit Chaiwatritthikul'];
+const TODAY = new Date('2026-12-17T10:30:00+07:00');
+
+let seed = 7;
+const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+const pick = (a) => a[Math.floor(rnd() * a.length)];
+
+function buildData() {
+  const files = [];
+  const projects = [];
+  let id = 0;
+  for (const g of GROUPS) {
+    const used = new Set();
+    for (let i = 0; i < g.n; i++) {
+      let code;
+      do {
+        if (g.digits === 3) code = g.code + (100 + Math.floor(rnd() * 180));
+        else code = g.code + (22 + Math.floor(rnd() * 5)) + String(1 + Math.floor(rnd() * 60)).padStart(3, '0');
+      } while (used.has(code));
+      used.add(code);
+      const year = g.digits === 3 ? 2023 + Math.floor(rnd() * 4) : 2000 + Number(code.slice(g.code.length, g.code.length + 2));
+      const base = new Date(Math.min(TODAY - 86400000, new Date(year, Math.floor(rnd() * 11), 1 + Math.floor(rnd() * 27)).getTime()));
+      const staged = rnd() < 0.55;
+      const finalRev = 'ABCD'[Math.floor(rnd() * 4)];
+      const proj = { code, group: g.code, path: [g.folder, code], subs: [] };
+      projects.push(proj);
+      const add = (sub, name, ext, rev, dayOffset) => {
+        const m = new Date(Math.min(TODAY.getTime() - (4 + Math.floor(rnd() * 20)) * 86400000, base.getTime() + dayOffset * 86400000));
+        const path = [g.folder, code].concat(sub ? [sub] : []);
+        files.push({
+          id: 'f' + (id++), name: name + '.' + ext, ext, group: g.code, project: code, sub: sub || '',
+          path, rev, size: Math.round((ext === 'dwg' ? 300 : ext === 'xlsx' ? 30 : 180) * (1 + rnd() * 6)) * 1024,
+          modified: m, by: pick(PEOPLE),
+        });
+      };
+      const dset = DRAWINGS.filter(() => rnd() < 0.75);
+      if (staged) {
+        proj.subs = ['01 Issued for Approval', '02 As-Built'];
+        for (const [no, title, exts] of dset) {
+          add(proj.subs[0], `${code}-${no} ${title} Rev.A`, 'pdf', 'A', 0);
+          for (const e of exts) add(proj.subs[1], `${code}-${no} ${title} Rev.${finalRev === 'A' ? 'B' : finalRev}`, e, finalRev === 'A' ? 'B' : finalRev, 40 + Math.floor(rnd() * 60));
+        }
+      } else {
+        for (const [no, title, exts] of dset) {
+          for (const e of exts) add('', `${code}-${no} ${title} Rev.${finalRev}`, e, finalRev, Math.floor(rnd() * 30));
+          if (finalRev !== 'A' && rnd() < 0.5) add('', `${code}-${no} ${title} Rev.A`, 'pdf', 'A', -20);
+        }
+      }
+      for (const s of SHEETS) if (rnd() < 0.6) add(staged ? proj.subs[1] : '', `${code} ${s}`, 'xlsx', '', 10 + Math.floor(rnd() * 40));
+    }
+  }
+  // ไฟล์ที่เพิ่งแก้ (ให้ส่วน "อัปเดตล่าสุด" มีข้อมูลสัปดาห์นี้)
+  const shuffled = files.slice();
+  for (let i = shuffled.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]]; }
+  shuffled.slice(0, 9).forEach((f, i) => { f.modified = new Date(TODAY.getTime() - (i * 9 + 2) * 3600000); });
+  return { files, projects };
+}
+const DATA = buildData();
+
+/* ---------- index helpers ---------- */
+const compact = (s) => String(s).toLowerCase().replace(/[\s\-_.]/g, '');
+const norm = (s) => String(s).normalize('NFC').toLowerCase().replace(/[\u200b]/g, '').replace(/\s+/g, ' ').trim();
+const drawingKey = (f) => f.project + '|' + f.name.replace(/\s*Rev\.?\s*[A-Z0-9]+/i, '').replace(/\.[^.]+$/, '').toLowerCase();
+for (const f of DATA.files) {
+  f.key = drawingKey(f);
+  f.hay = norm(f.name + ' ' + f.path.join(' '));
+  f.url = BASE + '/' + f.path.concat(f.name).map(encodeURIComponent).join('/');
+}
+const latestByKey = new Map();
+for (const f of DATA.files) {
+  const k = f.key + '|' + f.ext;
+  const cur = latestByKey.get(k);
+  if (!cur || (f.rev || '') > (cur.rev || '')) latestByKey.set(k, f);
+}
+for (const f of DATA.files) f.latest = latestByKey.get(f.key + '|' + f.ext) === f;
+const byId = new Map(DATA.files.map((f) => [f.id, f]));
+
+/* =====================================================================
+   state + routing (#/ , #/f/PP/PP24015/sub , #/q/คำค้น)
+   ===================================================================== */
+const state = { view: 'home', group: '', project: '', sub: '', q: '', ext: 'all', groupFilter: 'all', latestOnly: false, sort: 'relevance', sel: '', expanded: new Set(), showAll: new Set() };
+const RECENT_KEY = 'cd-proto-recent';
+const recent = () => { try { return JSON.parse(localStorage.getItem(RECENT_KEY) || '[]'); } catch (e) { return []; } };
+const pushRecent = (id) => { try { localStorage.setItem(RECENT_KEY, JSON.stringify([id].concat(recent().filter((x) => x !== id)).slice(0, 6))); } catch (e) { /* ignore */ } };
+
+function readHash(setInput = true) {
+  const h = decodeURIComponent(location.hash.replace(/^#\/?/, ''));
+  const [kind, ...rest] = h.split('/');
+  state.view = 'home'; state.group = state.project = state.sub = ''; state.q = '';
+  if (kind === 'f' && rest[0]) {
+    state.view = 'folder'; state.group = rest[0]; state.project = rest[1] || ''; state.sub = rest.slice(2).join('/');
+    state.expanded.add(state.group);
+  } else if (kind === 'q' && rest.length) {
+    state.view = 'search'; state.q = rest.join('/');
+  }
+  if (setInput) $('#q').value = state.q;
+}
+function go(hash) { if (location.hash !== hash) location.hash = hash; else { readHash(); render(); } }
+const folderHash = (g, p, s) => '#/f/' + [g, p, s].filter(Boolean).map(encodeURIComponent).join('/');
+
+/* =====================================================================
+   search
+   ===================================================================== */
+function parseQuery(q) {
+  const terms = [], phrases = [], nots = [];
+  String(q).replace(/"([^"]+)"|(\S+)/g, (m, ph, w) => {
+    if (ph) phrases.push(norm(ph));
+    else if (w.startsWith('-') && w.length > 1) nots.push(norm(w.slice(1)));
+    else terms.push(norm(w));
+  });
+  return { terms, phrases, nots };
+}
+function projectMatches(q) {
+  const c = compact(q);
+  if (!/\d{3,}/.test(c)) return [];
+  return DATA.projects.filter((p) => compact(p.code).includes(c) || (/^\d+$/.test(c) && compact(p.code).endsWith(c)));
+}
+function search(q) {
+  const { terms, phrases, nots } = parseQuery(q);
+  const c = compact(q);
+  const out = [];
+  for (const f of DATA.files) {
+    const projHit = c.length >= 3 && compact(f.project).includes(c);
+    let ok = true, score = 0;
+    if (!projHit) {
+      for (const t of terms) {
+        const tc = compact(t);
+        const hit = f.hay.includes(t) || (tc.length >= 3 && compact(f.project).includes(tc));
+        if (!hit) { ok = false; break; }
+        score += norm(f.name).includes(t) ? 10 : 4;
+      }
+      for (const p of phrases) { if (!f.hay.includes(p)) { ok = false; break; } score += 12; }
+    } else score += 30;
+    for (const n of nots) if (f.hay.includes(n) || f.ext === n) ok = false;
+    if (!ok || (!terms.length && !phrases.length && !projHit)) continue;
+    score += Math.max(0, 3 - (TODAY - f.modified) / (86400000 * 365));
+    out.push({ f, score });
+  }
+  return out;
+}
+function applyFilters(list) {
+  return list.filter(({ f }) =>
+    (state.ext === 'all' || (state.ext === 'other' ? !['pdf', 'dwg', 'xlsx'].includes(f.ext) : f.ext === state.ext)) &&
+    (state.groupFilter === 'all' || f.group === state.groupFilter) &&
+    (!state.latestOnly || f.latest));
+}
+function sortList(list) {
+  const s = state.sort;
+  return list.sort((a, b) => s === 'date' ? b.f.modified - a.f.modified : s === 'name' ? a.f.name.localeCompare(b.f.name) : (b.score - a.score) || (b.f.modified - a.f.modified));
+}
+
+/* =====================================================================
+   rendering helpers
+   ===================================================================== */
+const $ = (s) => document.querySelector(s);
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const fmtSize = (b) => b > 1048576 ? (b / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(b / 1024)) + ' KB';
+const TH_MONTHS = ['ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 'มิ.ย.', 'ก.ค.', 'ส.ค.', 'ก.ย.', 'ต.ค.', 'พ.ย.', 'ธ.ค.'];
+function fmtDate(d) {
+  const diff = (TODAY - d) / 3600000;
+  if (diff < 1) return 'เมื่อสักครู่';
+  if (diff < 24) return Math.floor(diff) + ' ชม. ที่แล้ว';
+  if (diff < 48) return 'เมื่อวาน';
+  return d.getDate() + ' ' + TH_MONTHS[d.getMonth()] + ' ' + String(d.getFullYear() + 543).slice(2);
+}
+function highlight(text, q) {
+  if (!q) return esc(text);
+  const { terms, phrases } = parseQuery(q);
+  const words = phrases.concat(terms).filter((w) => w.length > 0).sort((a, b) => b.length - a.length);
+  let html = esc(text);
+  for (const w of words) {
+    const re = new RegExp('(' + esc(w).replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + ')', 'ig');
+    html = html.replace(re, '<mark>$1</mark>');
+  }
+  return html;
+}
+const ICON = {
+  open: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg>',
+  down: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>',
+  chev: '<svg class="chev" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>',
+  folder: '<svg width="16" height="16" viewBox="0 0 24 24" fill="#d9a441" aria-hidden="true"><path d="M3 6a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>',
+  close: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>',
+  lock: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#6c6a64" stroke-width="2" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>',
+};
+const extBadge = (ext) => `<span class="ext ${esc(ext)}" aria-hidden="true">${ext === 'folder' ? '' : esc(ext.toUpperCase())}</span>`;
+const groupCode = (g) => `<span class="code g-${esc(g)}">${esc(g)}</span>`;
+const groupOf = (code) => GROUPS.find((g) => g.code === code);
+
+function fileRow(f, q, opts = {}) {
+  const sel = state.sel === f.id;
+  const sub = [opts.showProject ? f.project : '', opts.showSub ? f.sub : ''].filter(Boolean).join(' · ');
+  return `<tr class="row" data-id="${f.id}" aria-selected="${sel}" tabindex="-1">
+    <td><div class="fname">${extBadge(f.ext)}<div><div class="t">${highlight(f.name, q)}</div>${sub ? `<div class="p">${highlight(sub, q)}</div>` : ''}</div></div></td>
+    <td class="c-rev">${f.rev ? `<span class="rev ${f.latest ? 'latest' : ''}" title="${f.latest ? 'Rev ล่าสุดของแบบนี้' : 'มี Rev ใหม่กว่า'}">Rev ${esc(f.rev)}</span>` : ''}</td>
+    <td class="c-date cell-muted">${fmtDate(f.modified)}</td>
+    <td class="c-size cell-muted">${fmtSize(f.size)}</td>
+    <td><div class="acts">
+      <button class="icon-btn" data-act="open" data-id="${f.id}" aria-label="เปิดดู ${esc(f.name)}" title="เปิดดู">${ICON.open}</button>
+      <button class="icon-btn" data-act="download" data-id="${f.id}" aria-label="ดาวน์โหลด ${esc(f.name)}" title="ดาวน์โหลด">${ICON.down}</button>
+    </div></td></tr>`;
+}
+const tableHead = '<thead><tr><th>ชื่อ</th><th>Rev</th><th>แก้ไขล่าสุด</th><th>ขนาด</th><th><span class="sr">การทำงาน</span></th></tr></thead>';
+
+function extTabs(list) {
+  const cnt = (k) => list.filter(({ f }) => k === 'all' || (k === 'other' ? !['pdf', 'dwg', 'xlsx'].includes(f.ext) : f.ext === k)).length;
+  const tabs = [['all', 'ทั้งหมด'], ['pdf', 'PDF'], ['dwg', 'DWG'], ['xlsx', 'Excel']];
+  if (cnt('other')) tabs.push(['other', 'อื่น ๆ']);
+  return tabs.map(([k, l]) => `<button class="tab" data-ext="${k}" aria-pressed="${state.ext === k}">${l}<span class="n">${cnt(k)}</span></button>`).join('');
+}
+function toolbar(list, withGroup) {
+  return `<div class="toolbar" role="group" aria-label="ตัวกรอง">${extTabs(list)}
+    <div class="right">
+      ${withGroup ? `<select id="groupSel" aria-label="กลุ่มโปรเจกต์"><option value="all">ทุกกลุ่ม</option>${GROUPS.map((g) => `<option value="${g.code}" ${state.groupFilter === g.code ? 'selected' : ''}>${g.code}</option>`).join('')}</select>` : ''}
+      <label class="check"><input type="checkbox" id="latestOnly" ${state.latestOnly ? 'checked' : ''}> Rev ล่าสุดเท่านั้น</label>
+      <select id="sortSel" aria-label="เรียงลำดับ">
+        ${withGroup ? `<option value="relevance" ${state.sort === 'relevance' ? 'selected' : ''}>ตรงที่สุด</option>` : ''}
+        <option value="date" ${state.sort === 'date' ? 'selected' : ''}>แก้ไขล่าสุด</option>
+        <option value="name" ${state.sort === 'name' ? 'selected' : ''}>ชื่อ A–Z</option>
+      </select>
+    </div></div>`;
+}
+
+/* ---------- sidebar ---------- */
+function renderSide() {
+  const items = GROUPS.map((g) => {
+    const projs = DATA.projects.filter((p) => p.group === g.code).sort((a, b) => b.code.localeCompare(a.code));
+    const open = state.expanded.has(g.code);
+    const cur = state.view === 'folder' && state.group === g.code && !state.project;
+    return `<li class="${open ? 'open' : ''}">
+      <button class="node" data-toggle="${g.code}" aria-expanded="${open}" ${cur ? 'aria-current="page"' : ''}>${ICON.chev}${groupCode(g.code)}<span>${esc(g.label)}</span><span class="count">${projs.length}</span></button>
+      ${open ? `<ul>${projs.map((p) => `<li><button class="node" data-proj="${p.code}" ${state.view === 'folder' && state.project === p.code ? 'aria-current="page"' : ''}>${ICON.folder}<span>${esc(p.code)}</span></button></li>`).join('')}</ul>` : ''}
+    </li>`;
+  }).join('');
+  $('#side').innerHTML = `<h2>โฟลเดอร์</h2><ul class="tree">${items}</ul>
+    <div class="side-foot">ซ่อน <code>_DocPortal</code> (โฟลเดอร์ระบบ)<br>แหล่ง: OneDrive · Public / 3 CONTROL DRAWINGS</div>`;
+}
+
+/* ---------- main views ---------- */
+function renderHome() {
+  const rec = recent().map((id) => byId.get(id)).filter(Boolean);
+  const updated = DATA.files.slice().sort((a, b) => b.modified - a.modified).slice(0, 6);
+  $('#main').innerHTML = `<div class="hero">
+      <h1>ค้นหาแบบ Control Drawing</h1>
+      <p class="sub">พิมพ์เลขโปรเจกต์หรือชื่อแบบในช่องค้นหาด้านบน แล้วเปิดดูหรือดาวน์โหลดได้ทันที · ไฟล์ทั้งหมดอ่านอย่างเดียว</p>
+      <div class="tips">
+        ${[['PP' + DATA.projects.find((p) => p.group === 'PP').code.slice(2), 'เลขโปรเจกต์'], ['schematic', 'ชื่อแบบ'], ['"panel layout" -dwg', 'วลี + ไม่เอา DWG'], ['as-built', 'โฟลเดอร์ย่อย']]
+          .map(([q, l]) => `<button class="chip" data-try="${esc(q)}"><code>${esc(q)}</code> · ${l}</button>`).join('')}
+      </div>
+    </div>
+    <div class="section-title">กลุ่มโปรเจกต์</div>
+    <div class="groups">${GROUPS.map((g) => {
+      const np = DATA.projects.filter((p) => p.group === g.code).length;
+      const nf = DATA.files.filter((f) => f.group === g.code).length;
+      return `<button class="gcard" data-group="${g.code}">${groupCode(g.code)}<span class="name">${esc(g.folder)}</span><span class="meta">${np} โปรเจกต์ · ${nf} ไฟล์</span></button>`;
+    }).join('')}</div>
+    ${rec.length ? `<div class="section-title">เปิดล่าสุดของฉัน</div><table class="ftable">${tableHead}<tbody>${rec.map((f) => fileRow(f, '', { showProject: true, showSub: true })).join('')}</tbody></table>` : ''}
+    <div class="section-title">อัปเดตล่าสุดใน OneDrive</div>
+    <table class="ftable">${tableHead}<tbody>${updated.map((f) => fileRow(f, '', { showProject: true, showSub: true })).join('')}</tbody></table>`;
+}
+
+function renderFolder() {
+  const g = groupOf(state.group);
+  if (!g) return go('#/');
+  const crumbs = [['3 CONTROL DRAWINGS', '#/'], [g.folder, folderHash(g.code)]];
+  if (state.project) crumbs.push([state.project, folderHash(g.code, state.project)]);
+  if (state.sub) crumbs.push([state.sub, folderHash(g.code, state.project, state.sub)]);
+  const crumbHtml = `<nav class="crumbs" aria-label="ตำแหน่ง">${crumbs.map(([l, h], i) => i === crumbs.length - 1
+    ? `<span aria-current="page">${esc(l)}</span>` : `<button data-go="${esc(h)}">${esc(l)}</button><span aria-hidden="true">›</span>`).join('')}</nav>`;
+
+  if (!state.project) { // รายการโปรเจกต์ในกลุ่ม
+    const projs = DATA.projects.filter((p) => p.group === g.code).sort((a, b) => b.code.localeCompare(a.code));
+    $('#main').innerHTML = `${crumbHtml}<h1>${esc(g.folder)}</h1><p class="sub">${projs.length} โปรเจกต์ · เลือกโปรเจกต์ หรือพิมพ์เลขโปรเจกต์ในช่องค้นหา</p>
+      <table class="ftable"><thead><tr><th>โปรเจกต์</th><th>ไฟล์</th><th>แก้ไขล่าสุด</th></tr></thead><tbody>
+      ${projs.map((p) => {
+        const fs = DATA.files.filter((f) => f.project === p.code);
+        const last = fs.reduce((m, f) => (f.modified > m ? f.modified : m), new Date(0));
+        return `<tr class="row" data-proj-row="${p.code}"><td><div class="fname">${extBadge('folder')}<div class="t">${esc(p.code)}</div></div></td><td class="cell-muted">${fs.length} ไฟล์</td><td class="cell-muted">${fmtDate(last)}</td></tr>`;
+      }).join('')}</tbody></table>`;
+    return;
+  }
+  const proj = DATA.projects.find((p) => p.code === state.project);
+  if (!proj) return go(folderHash(g.code));
+  const inFolder = DATA.files.filter((f) => f.project === proj.code && f.sub === state.sub).map((f) => ({ f, score: 0 }));
+  const subs = state.sub ? [] : proj.subs;
+  if (state.sort === 'relevance') state.sort = 'date';
+  const shown = sortList(applyFilters(inFolder));
+  $('#main').innerHTML = `${crumbHtml}<h1>${esc(state.sub || proj.code)}</h1>
+    <p class="sub">${state.sub ? esc(proj.code) + ' · ' : ''}${inFolder.length} ไฟล์${subs.length ? ` · ${subs.length} โฟลเดอร์ย่อย` : ''}
+      · <a href="#" data-act="openfolder" data-path="${esc(proj.path.concat(state.sub ? [state.sub] : []).join('/'))}">เปิดโฟลเดอร์นี้ใน OneDrive</a></p>
+    ${toolbar(inFolder, false)}
+    <table class="ftable">${tableHead}<tbody>
+      ${subs.map((s) => `<tr class="row" data-sub="${esc(s)}"><td><div class="fname">${extBadge('folder')}<div class="t">${esc(s)}</div></div></td><td></td><td class="c-date cell-muted">${DATA.files.filter((f) => f.project === proj.code && f.sub === s).length} ไฟล์</td><td></td><td></td></tr>`).join('')}
+      ${shown.map(({ f }) => fileRow(f, '')).join('')}
+    </tbody></table>
+    ${!shown.length && !subs.length ? '<div class="empty">ไม่มีไฟล์ที่ตรงกับตัวกรอง</div>' : ''}`;
+}
+
+function renderSearch() {
+  const q = state.q;
+  const all = search(q);
+  const list = sortList(applyFilters(all));
+  const projs = projectMatches(q);
+  const groups = new Map();
+  for (const r of list) { if (!groups.has(r.f.project)) groups.set(r.f.project, []); groups.get(r.f.project).push(r); }
+  const jump = projs.slice(0, 3).map((p) => {
+    const n = DATA.files.filter((f) => f.project === p.code).length;
+    return `<div class="jump">${groupCode(p.group)}<div class="txt"><div class="t">ไปที่โปรเจกต์ ${highlight(p.code, q)}</div><div class="m">${esc(groupOf(p.group).folder)} · ${n} ไฟล์${p.subs.length ? ' · ' + p.subs.map(esc).join(', ') : ''}</div></div>
+      <button class="btn btn-primary" data-go="${esc(folderHash(p.group, p.code))}">เปิดโปรเจกต์</button></div>`;
+  }).join('');
+  const body = [...groups.entries()].map(([code, rs]) => {
+    const p = DATA.projects.find((x) => x.code === code);
+    const lim = state.showAll.has(code) ? rs.length : 5;
+    return `<section class="pgroup" aria-label="${esc(code)}"><div class="pgroup-head">${groupCode(p.group)}<span class="t">${highlight(code, q)}</span><span class="m">${rs.length} ไฟล์</span>
+        <button class="btn btn-secondary btn-sm" data-go="${esc(folderHash(p.group, code))}">เปิดโปรเจกต์</button></div>
+      <table class="ftable"><tbody>${rs.slice(0, lim).map(({ f }) => fileRow(f, q, { showSub: true })).join('')}</tbody></table>
+      ${rs.length > lim ? `<button class="more" data-more="${esc(code)}">แสดงอีก ${rs.length - lim} ไฟล์</button>` : ''}</section>`;
+  }).join('');
+  $('#main').innerHTML = `<h1>ผลค้นหา “${esc(q)}”</h1>
+    <p class="sub">พบ ${list.length} ไฟล์ ใน ${groups.size} โปรเจกต์${list.length !== all.length ? ` (จากทั้งหมด ${all.length} — มีตัวกรองอยู่)` : ''}</p>
+    ${jump}${toolbar(all, true)}
+    ${body || `<div class="empty"><h2>ไม่พบไฟล์ที่ตรงกับ “${esc(q)}”</h2>
+      <ul><li>ตรวจเลขโปรเจกต์ เช่น PP24015 (เว้นวรรคหรือขีดได้)</li><li>ลองใช้คำที่สั้นลง หรือคำภาษาอังกฤษในชื่อไฟล์</li><li>ล้างตัวกรองชนิดไฟล์ / กลุ่ม / Rev ล่าสุด</li></ul><br>
+      <button class="btn btn-secondary" id="clearFilters">ล้างตัวกรอง</button></div>`}`;
+}
+
+/* ---------- detail panel ---------- */
+function thumbSvg(f) {
+  if (f.ext === 'xlsx') {
+    let cells = '';
+    for (let r = 0; r < 9; r++) for (let c = 0; c < 5; c++) cells += `<rect x="${30 + c * 68}" y="${40 + r * 24}" width="68" height="24" fill="${r === 0 ? '#e3f1ec' : '#fff'}" stroke="#c9d8d1"/>`;
+    return `<svg viewBox="0 0 400 300" role="img" aria-label="ภาพตัวอย่างตาราง">${cells}</svg>`;
+  }
+  const s = [...f.name].reduce((a, ch) => a + ch.charCodeAt(0), 0);
+  let lines = '';
+  for (let i = 0; i < 6; i++) {
+    const y = 60 + i * 28;
+    lines += `<path d="M60 ${y}h${80 + ((s * (i + 3)) % 120)}v12h40" fill="none" stroke="#3d3d3a" stroke-width="1.4"/>`;
+    lines += `<circle cx="${60 + 80 + ((s * (i + 3)) % 120)}" cy="${y}" r="3" fill="#3d3d3a"/>`;
+    lines += `<rect x="${200 + ((s * i) % 60)}" y="${y - 6}" width="26" height="14" fill="none" stroke="#cc785c" stroke-width="1.4"/>`;
+  }
+  return `<svg viewBox="0 0 400 300" role="img" aria-label="ภาพตัวอย่างแบบ">
+    <rect x="16" y="16" width="368" height="268" fill="#fff" stroke="#3d3d3a" stroke-width="1.5"/>
+    <line x1="48" y1="40" x2="48" y2="250" stroke="#3d3d3a" stroke-width="1.4"/>${lines}
+    <rect x="250" y="232" width="134" height="52" fill="#fff" stroke="#3d3d3a"/><line x1="250" y1="250" x2="384" y2="250" stroke="#3d3d3a"/>
+    <text x="258" y="245" font-size="10" font-family="Inter,sans-serif" fill="#141413">${esc(f.project)}</text>
+    <text x="258" y="268" font-size="9" font-family="Inter,sans-serif" fill="#6c6a64">${f.rev ? 'REV ' + esc(f.rev) : ''} · ${esc(f.ext.toUpperCase())}</text></svg>`;
+}
+function renderDetail() {
+  const f = byId.get(state.sel);
+  $('#app').classList.toggle('no-detail', !f);
+  $('#scrim').classList.toggle('show', !!f && window.matchMedia('(max-width: 1180px)').matches);
+  if (!f) { $('#detail').innerHTML = ''; return; }
+  const revs = DATA.files.filter((x) => x.key === f.key && x !== f).sort((a, b) => (b.rev || '').localeCompare(a.rev || '') || a.ext.localeCompare(b.ext));
+  $('#detail').innerHTML = `<div class="d-head"><span>รายละเอียดไฟล์</span><button class="icon-btn" id="closeDetail" aria-label="ปิดรายละเอียด">${ICON.close}</button></div>
+    <div class="d-body">
+      <div class="thumb">${thumbSvg(f)}</div>
+      <h2 class="d-title">${esc(f.name)}</h2>
+      <p class="d-path">${esc(f.path.join(' / '))}</p>
+      <div class="d-actions">
+        <button class="btn btn-primary" data-act="open" data-id="${f.id}">${ICON.open} เปิดดู</button>
+        <button class="btn btn-secondary" data-act="download" data-id="${f.id}">${ICON.down} ดาวน์โหลด</button>
+      </div>
+      <div class="d-links">
+        <button data-act="copy" data-id="${f.id}">คัดลอกลิงก์</button>
+        <button data-go="${esc(folderHash(f.group, f.project, f.sub))}">ไปที่โฟลเดอร์</button>
+      </div>
+      <dl class="props">
+        <dt>โปรเจกต์</dt><dd>${esc(f.project)} (${esc(f.group)})</dd>
+        ${f.rev ? `<dt>Revision</dt><dd>Rev ${esc(f.rev)} ${f.latest ? '<span class="rev latest">ล่าสุด</span>' : '<span class="rev">มีฉบับใหม่กว่า</span>'}</dd>` : ''}
+        <dt>ชนิด</dt><dd>${esc(f.ext.toUpperCase())} · ${fmtSize(f.size)}</dd>
+        <dt>แก้ไขล่าสุด</dt><dd>${fmtDate(f.modified)} · ${esc(f.by)}</dd>
+      </dl>
+      <div class="lock">${ICON.lock}<span>ไฟล์นี้ <b>อ่านอย่างเดียว</b> — เปิดดูและดาวน์โหลดได้ หากต้องแก้ไขแบบ ติดต่อผู้ดูแลโฟลเดอร์</span></div>
+      ${revs.length ? `<div class="section-title" style="margin-top:0">ฉบับอื่นของแบบนี้</div><ul class="revs">${revs.map((r) => `<li><button data-sel="${r.id}">${extBadge(r.ext)}<span>${r.rev ? 'Rev ' + esc(r.rev) : esc(r.name)}${r.sub ? ' · ' + esc(r.sub) : ''}</span><span class="cell-muted">${fmtDate(r.modified)}</span></button></li>`).join('')}</ul>` : ''}
+    </div>`;
+}
+
+function render() {
+  if (state.view === 'home') renderHome();
+  else if (state.view === 'folder') renderFolder();
+  else renderSearch();
+  // ไฟล์ที่เลือกไว้ไม่อยู่ในหน้านี้แล้ว → ปิดแผงรายละเอียด
+  if (state.sel && !document.querySelector(`#main tr.row[data-id="${state.sel}"]`)) state.sel = '';
+  renderSide();
+  renderDetail();
+  $('#syncText').textContent = 'Sync ล่าสุด 10:30 · ' + DATA.files.length.toLocaleString() + ' ไฟล์';
+}
+
+/* =====================================================================
+   actions
+   ===================================================================== */
+let toastTimer;
+function toast(msg, url) {
+  const t = $('#toast');
+  t.innerHTML = esc(msg) + (url ? `<code>${esc(url)}</code>` : '');
+  t.hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { t.hidden = true; }, 4200);
+}
+function act(kind, f) {
+  if (kind === 'open') { pushRecent(f.id); toast('ระบบจริงจะเปิดไฟล์ในตัวแสดงผลของ OneDrive (แท็บใหม่):', f.url + '?web=1'); }
+  if (kind === 'download') { pushRecent(f.id); toast('ระบบจริงจะดาวน์โหลดไฟล์จาก OneDrive:', f.url + '?download=1'); }
+  if (kind === 'copy') {
+    if (navigator.clipboard) navigator.clipboard.writeText(f.url).catch(() => {});
+    toast('คัดลอกลิงก์แล้ว (OneDrive ยังตรวจสิทธิ์ผู้เปิดทุกครั้ง)', f.url);
+  }
+}
+function select(id) { state.sel = id; renderDetail(); document.querySelectorAll('tr.row[data-id]').forEach((r) => r.setAttribute('aria-selected', r.dataset.id === id)); }
+
+document.addEventListener('click', (e) => {
+  const t = e.target.closest('button, a, tr.row');
+  if (!t) return;
+  const d = t.dataset;
+  if (d.act) {
+    e.preventDefault(); e.stopPropagation();
+    if (d.act === 'openfolder') return toast('ระบบจริงจะเปิดโฟลเดอร์ใน OneDrive:', BASE + '/' + d.path.split('/').map(encodeURIComponent).join('/'));
+    return act(d.act, byId.get(d.id));
+  }
+  if (d.go) { closeSide(); return go(d.go); }
+  if (d.toggle) {
+    state.expanded.has(d.toggle) ? state.expanded.delete(d.toggle) : state.expanded.add(d.toggle);
+    if (!(state.view === 'folder' && state.group === d.toggle)) { closeSide(); go(folderHash(d.toggle)); } else renderSide();
+    return;
+  }
+  if (d.proj) { closeSide(); return go(folderHash(DATA.projects.find((p) => p.code === d.proj).group, d.proj)); }
+  if (d.projRow) return go(folderHash(state.group, d.projRow));
+  if (d.sub) return go(folderHash(state.group, state.project, d.sub));
+  if (d.group) return go(folderHash(d.group));
+  if (d.try) { $('#q').value = d.try; return go('#/q/' + encodeURIComponent(d.try)); }
+  if (d.ext) { state.ext = d.ext; return render(); }
+  if (d.more) { state.showAll.add(d.more); return render(); }
+  if (d.sel) return select(d.sel);
+  if (d.id && t.matches('tr.row')) return select(d.id);
+  if (t.id === 'closeDetail') return select('');
+  if (t.id === 'homeBtn') return go('#/');
+  if (t.id === 'menuBtn') { $('#side').classList.add('show'); $('#scrim').classList.add('show'); return; }
+  if (t.id === 'clearFilters') { state.ext = 'all'; state.groupFilter = 'all'; state.latestOnly = false; return render(); }
+});
+$('#scrim').addEventListener('click', () => { closeSide(); select(''); });
+function closeSide() { $('#side').classList.remove('show'); if (!state.sel) $('#scrim').classList.remove('show'); }
+document.addEventListener('change', (e) => {
+  if (e.target.id === 'latestOnly') state.latestOnly = e.target.checked;
+  if (e.target.id === 'sortSel') state.sort = e.target.value;
+  if (e.target.id === 'groupSel') state.groupFilter = e.target.value;
+  render();
+});
+let qTimer;
+$('#q').addEventListener('input', (e) => {
+  clearTimeout(qTimer);
+  qTimer = setTimeout(() => {
+    const v = e.target.value.trim();
+    state.showAll.clear(); state.sort = 'relevance';
+    history.replaceState(null, '', v ? '#/q/' + encodeURIComponent(v) : '#/');
+    readHash(false); render();
+  }, 150);
+});
+document.addEventListener('keydown', (e) => {
+  const inField = /^(INPUT|SELECT|TEXTAREA)$/.test(document.activeElement.tagName);
+  if (e.key === '/' && !inField) { e.preventDefault(); $('#q').focus(); $('#q').select(); return; }
+  if (e.key === 'Escape') { if (state.sel) select(''); else if (inField) document.activeElement.blur(); closeSide(); return; }
+  if (inField && e.target.id !== 'q') return;
+  const rows = [...document.querySelectorAll('#main tr.row[data-id]')];
+  if (!rows.length) return;
+  const i = rows.findIndex((r) => r.dataset.id === state.sel);
+  if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+    e.preventDefault();
+    const n = rows[Math.max(0, Math.min(rows.length - 1, i + (e.key === 'ArrowDown' ? 1 : -1)))];
+    select(n.dataset.id); n.scrollIntoView({ block: 'nearest' });
+  } else if (e.key === 'Enter' && state.sel) { e.preventDefault(); act('open', byId.get(state.sel)); }
+  else if ((e.key === 'd' || e.key === 'D') && state.sel && !inField) act('download', byId.get(state.sel));
+});
+window.addEventListener('hashchange', () => { readHash(); render(); });
+readHash();
+render();
+</script>
+</body>
+</html>

@@ -6,10 +6,12 @@
  *                        ลิงก์โฟลเดอร์ Google Drive หรือ ID ของโฟลเดอร์ — ไม่ต้องใช้ค่าอื่นเพิ่ม
  *                        ลิงก์แชร์ OneDrive, URL จาก browser (id=/personal/...) หรือ อีเมลเจ้าของ:/path
  *                        — ต้องใช้ TENANT_ID, CLIENT_ID, CLIENT_SECRET ด้วย (Graph.js)
- *   TENANT_ID, CLIENT_ID, CLIENT_SECRET   App ใน Microsoft Entra ID (เฉพาะ OneDrive)
+ *   FILE_LIST          (ไม่บังคับ) ไฟล์รายการ Excel/Google Sheet — ใช้แทน App ใน Entra ID (ListSource.js)
+ *   TENANT_ID, CLIENT_ID, CLIENT_SECRET   App ใน Microsoft Entra ID (เฉพาะ OneDrive แบบดึงเอง)
  *   SITE_PASSWORD      (ไม่บังคับ) รหัสเข้าหน้าเว็บค้นหา — เว้นว่าง = ใครมีลิงก์เว็บก็ค้นได้
  *   SPREADSHEET_ID, DRIVE_ROOT_ID, TEXT_FOLDER_ID, INDEX_FOLDER_ID, TMP_FOLDER_ID,
- *   SOURCE_DRIVE_ID, SOURCE_ITEM_ID, INDEX_MANIFEST, LAST_SYNC  — ระบบตั้งให้เอง
+ *   SOURCE_DRIVE_ID, SOURCE_ITEM_ID, SOURCE_NAME, SOURCE_WEB_URL, INDEX_MANIFEST, LAST_SYNC,
+ *   ACK_SECRET (คีย์ลายเซ็นลิงก์รับทราบคำขอในอีเมล)  — ระบบตั้งให้เอง
  */
 
 const APP_NAME = 'SearchDocSystem';
@@ -21,6 +23,8 @@ const SCHEMA = {
     'status', 'indexed_key', 'text_file_id', 'text_chars', 'attempts', 'last_error', 'first_seen_at', 'indexed_at'],
   Settings: ['key', 'value', 'description'],
   SearchLog: ['time', 'query', 'results'],
+  Requests: ['id', 'created_at', 'kind', 'status', 'requester', 'department', 'contact', 'project', 'doc_type', 'rev',
+    'urgency', 'need_by', 'detail', 'query', 'handled_by', 'reply', 'file_link', 'updated_at', 'assigned_to'],
   Logs: ['time', 'level', 'message'],
 };
 
@@ -31,6 +35,9 @@ const DEFAULT_SETTINGS = [
   ['ocr_language', 'th', 'ภาษาของ OCR สำหรับ PDF'],
   ['max_file_mb', '40', 'ไฟล์ใหญ่กว่านี้ (MB) ไม่แตกเนื้อหา ค้นได้จากชื่อเท่านั้น'],
   ['max_text_chars', '20000', 'จำนวนตัวอักษรของเนื้อหาต่อไฟล์ที่ใส่ใน search index'],
+  ['site_title', 'SearchDocSystem', 'ชื่อที่แสดงบนหน้าเว็บค้นหา เช่น Control Drawings'],
+  ['request_admins', '', 'อีเมล Admin ที่รับคำขอแบบ (คั่นด้วย ,) — ผู้ขอเลือกส่งถึงคนเดียวหรือทุกคน, Admin ได้อีเมลพร้อมปุ่มรับทราบ · เว้นว่าง = ไม่ส่งอีเมล'],
+  ['hidden_folder_prefix', '_', 'โฟลเดอร์ที่ชื่อขึ้นต้นด้วยตัวนี้ (เช่น _DocPortal) ไม่แสดงในหน้าเว็บ — เว้นว่าง = แสดงทุกโฟลเดอร์'],
 ];
 
 /** สถานะไฟล์ในตาราง Files */
@@ -72,6 +79,9 @@ function getSettings_() {
     ocrLanguage: raw.ocr_language || 'th',
     maxFileBytes: (Number(raw.max_file_mb) || 40) * 1024 * 1024,
     maxTextChars: Number(raw.max_text_chars) || 20000,
+    siteTitle: raw.site_title || APP_NAME,
+    hiddenFolderPrefix: raw.hidden_folder_prefix || '',
+    requestAdmins: raw.request_admins || raw.request_notify_emails || '', // request_notify_emails = ชื่อเดิม
   };
   return settingsCache_;
 }

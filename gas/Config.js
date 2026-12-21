@@ -36,6 +36,7 @@ const DEFAULT_SETTINGS = [
   ['max_file_mb', '40', 'ไฟล์ใหญ่กว่านี้ (MB) ไม่แตกเนื้อหา ค้นได้จากชื่อเท่านั้น'],
   ['max_text_chars', '20000', 'จำนวนตัวอักษรของเนื้อหาต่อไฟล์ที่ใส่ใน search index'],
   ['site_title', 'SearchDocSystem', 'ชื่อที่แสดงบนหน้าเว็บค้นหา เช่น Control Drawings'],
+  ['onedrive_share_link', '', 'ลิงก์แชร์ของโฟลเดอร์ (Anyone with the link · Can view) — หน้าเว็บเปิดลิงก์นี้ก่อนเปิดไฟล์แรก ผู้ใช้จึงไม่ต้อง login · เว้นว่าง = ใช้ลิงก์ในช่องแหล่งเอกสารถ้าเป็นลิงก์แชร์ (มี share= หรือ /:f:/)'],
   ['request_admins', '', 'อีเมล Admin ที่รับคำขอแบบ (คั่นด้วย ,) — ผู้ขอเลือกส่งถึงคนเดียวหรือทุกคน, Admin ได้อีเมลพร้อมปุ่มรับทราบ · เว้นว่าง = ไม่ส่งอีเมล'],
   ['hidden_folder_prefix', '_', 'โฟลเดอร์ที่ชื่อขึ้นต้นด้วยตัวนี้ (เช่น _DocPortal) ไม่แสดงในหน้าเว็บ — เว้นว่าง = แสดงทุกโฟลเดอร์'],
 ];
@@ -80,6 +81,7 @@ function getSettings_() {
     maxFileBytes: (Number(raw.max_file_mb) || 40) * 1024 * 1024,
     maxTextChars: Number(raw.max_text_chars) || 20000,
     siteTitle: raw.site_title || APP_NAME,
+    shareLink: raw.onedrive_share_link || '',
     hiddenFolderPrefix: raw.hidden_folder_prefix || '',
     requestAdmins: raw.request_admins || raw.request_notify_emails || '', // request_notify_emails = ชื่อเดิม
   };

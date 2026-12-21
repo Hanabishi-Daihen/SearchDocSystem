@@ -16,6 +16,7 @@ function getAppInfo() {
     name: APP_NAME,
     title: settings.siteTitle,
     webAppUrl: webAppUrl_(),
+    shareLink: kind !== 'gdrive' ? shareLink_(settings.shareLink) : '', // เปิดก่อนไฟล์แรก = ได้สิทธิ์ดูทั้งโฟลเดอร์โดยไม่ต้อง login
     admins: requestAdminChoices_(), // ชื่อ Admin ให้ผู้ขอเลือกในฟอร์มขอแบบ
     source: sourceLabel_(kind),
     sourceKind: kind,
@@ -92,4 +93,13 @@ function logSearch(token, query, results) {
 /** ลิงก์ของเว็บแอป (/exec) สำหรับปุ่ม "คัดลอกลิงก์" — ว่างถ้ายังไม่ได้ Deploy */
 function webAppUrl_() {
   try { return ScriptApp.getService().getUrl() || ''; } catch (e) { return ''; }
+}
+
+/** ลิงก์แชร์ของโฟลเดอร์ OneDrive: ค่าใน Settings หรือช่องแหล่งเอกสารถ้าเป็นลิงก์แชร์ — เฉพาะ https://*.sharepoint.com */
+function shareLink_(fromSettings) {
+  const ok = (u) => /^https:\/\/[a-z0-9-]+(-my)?\.sharepoint\.com\//i.test(u);
+  const set = String(fromSettings || '').trim();
+  if (set) return ok(set) ? set : '';
+  const src = String(props_().getProperty('SOURCE') || '').trim();
+  return ok(src) && (/[?&]share=/.test(src) || /\/:[a-z]:\//i.test(src)) ? src : '';
 }

@@ -948,7 +948,7 @@ $('lightbox').addEventListener('click', (e) => {
   const t = e.target.closest('[data-lb], .pv, a');
   if (e.target === $('lightbox')) return closeLightbox();
   if (!t) return;
-  if (t.tagName === 'A') { if (t.dataset.open) rememberOpen(t.dataset.open); return; }
+  if (t.tagName === 'A') { if (t.dataset.open) openFileLink(e, t); return; }
   const k = t.dataset.lb;
   if (k === 'close') closeLightbox();
   else if (k === 'prev') lightboxStep(-1);
@@ -1216,6 +1216,29 @@ function select(id) {
 }
 
 // ---------- การกระทำ ----------
+/*
+ * เปิดไฟล์ OneDrive โดยไม่ต้อง login: ลิงก์แชร์ของโฟลเดอร์ (Anyone · Can view) เป็นตัวให้สิทธิ์ — เปิดลิงก์นี้ครั้งแรก SharePoint
+ * จะเก็บ cookie สิทธิ์ผู้เยี่ยมชมใน browser แล้วไฟล์ใต้โฟลเดอร์เปิดได้ทันที แต่ลิงก์ตรงของไฟล์เองไม่มีสิทธิ์นี้ (เครื่องใหม่ = ถาม login)
+ * จึงเปิดลิงก์แชร์ในแท็บใหม่ก่อน รอให้โหลด แล้วเปลี่ยนแท็บเดียวกันไปที่ไฟล์ · ครั้งต่อไปในหน้านี้เปิดไฟล์ตรงได้เลย
+ */
+const OD_OK_KEY = 'sds_odok', OD_OK_MS = 6 * 36e5, OD_WAIT_MS = 4000;
+const shareReady = () => { const t = Number(safeStore('sessionStorage', (s) => s.getItem(OD_OK_KEY)) || 0); return !!t && Date.now() - t < OD_OK_MS; };
+function openFileLink(e, a) {
+  if (a.dataset.open) rememberOpen(a.dataset.open);
+  const share = state.info.shareLink;
+  if (!share || shareReady() || a.getAttribute('aria-disabled') === 'true' || !/^https:/i.test(a.href)) return; // เปิดตามปกติ
+  e.preventDefault();
+  const href = a.href;
+  const w = window.open(share, '_blank');
+  if (!w) {
+    toast(`browser บล็อกหน้าต่างใหม่ — <a href="${esc(share)}" target="_blank" rel="noopener" style="color:#f0b9a5">เปิดโฟลเดอร์ก่อน</a> แล้วกดเปิดไฟล์อีกครั้ง`, 9000);
+    return;
+  }
+  safeStore('sessionStorage', (st) => st.setItem(OD_OK_KEY, String(Date.now())));
+  toast(`ครั้งแรก: กำลังเปิดสิทธิ์ดูโฟลเดอร์ใน OneDrive แล้วจะเปิดไฟล์ในแท็บนั้นให้อัตโนมัติ (ไม่ต้อง login)<br>
+    <a href="${esc(href)}" target="_blank" rel="noopener" style="color:#f0b9a5">ถ้าไฟล์ไม่เปิดใน 5 วินาที กดที่นี่</a>`, OD_WAIT_MS + 6000);
+  setTimeout(() => { try { if (!w.closed) w.location.href = href; } catch (err) { /* ใช้ลิงก์ในข้อความแทน */ } }, OD_WAIT_MS);
+}
 function rememberOpen(id) {
   safeStore('localStorage', (s) => {
     const list = [id].concat(JSON.parse(s.getItem(RECENT_KEY) || '[]').filter((x) => x !== id)).slice(0, 6);
@@ -1273,7 +1296,7 @@ document.addEventListener('click', (e) => {
   const t = e.target.closest('button, a, tr.row');
   if (!t) return;
   const d = t.dataset;
-  if (d.open) { rememberOpen(d.open); return; } // ลิงก์เปิดแท็บใหม่ตามปกติ
+  if (d.open) return openFileLink(e, t); // ลิงก์เปิดแท็บใหม่ (ครั้งแรกผ่านลิงก์แชร์ของโฟลเดอร์)
   if (t.tagName === 'A') return;
   if (d.copy) return copyLink(state.byId.get(d.copy));
   if (d.preview) return openLightbox(d.preview);

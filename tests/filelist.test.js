@@ -136,3 +136,17 @@ test('ไฟล์รายการใน OneDrive (Anyone with the link): ต�
   mode = 'login';
   assert.throws(() => g.run('syncNow()'), /ต้อง login[\s\S]*Anyone with the link/);
 });
+
+test('ลิงก์แชร์ของโฟลเดอร์สำหรับเปิดไฟล์โดยไม่ต้อง login: จาก Settings หรือช่องแหล่งเอกสาร (เฉพาะ sharepoint.com)', () => {
+  const g = install([HEADER]);
+  assert.strictEqual(g.run('getAppInfo()').shareLink, ROOT_LINK, 'แหล่งเอกสารเป็นลิงก์แชร์ (share=) → ใช้ลิงก์นี้');
+  const s = g.ss.getSheetByName('Settings');
+  const setRow = (v) => { for (let r = 2; r <= s.getLastRow(); r++) if (s.cell(r, 1) === 'onedrive_share_link') s.set(r, 2, v); };
+  setRow('https://daihenelectric-my.sharepoint.com/:f:/g/personal/premwit_daihen_co_th/EabcXYZ');
+  assert.match(g.run('getAppInfo()').shareLink, /\/:f:\/g\/.*EabcXYZ$/, 'ค่าใน Settings มาก่อน');
+  setRow('https://evil.example.com/:f:/g/x');
+  assert.strictEqual(g.run('getAppInfo()').shareLink, '', 'ไม่ใช่ sharepoint.com → ไม่ส่ง');
+  setRow('');
+  g.props.set('SOURCE', 'https://daihenelectric-my.sharepoint.com/my?id=%2Fpersonal%2Fpremwit%5Fdaihen%5Fco%5Fth%2FDocuments%2FPublic');
+  assert.strictEqual(g.run('getAppInfo()').shareLink, '', 'URL จาก browser ที่ไม่ใช่ลิงก์แชร์ → ไม่มี');
+});

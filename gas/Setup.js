@@ -15,13 +15,22 @@ function setup() {
     let sheet = ss.getSheetByName(name);
     if (!sheet) sheet = ss.insertSheet(name);
     const existing = sheet.getLastColumn() ? sheet.getRange(1, 1, 1, sheet.getLastColumn()).getValues()[0].map(String) : [];
-    if (existing.filter(Boolean).length && existing.slice(0, headers.length).join() !== headers.join()) {
+    const used = existing.filter(Boolean);
+    // คอลัมน์ใหม่เพิ่มต่อท้ายได้ (sheet เดิมต้องตรงกับส่วนต้นของหัวคอลัมน์)
+    if (used.length && (used.length > headers.length || used.join() !== headers.slice(0, used.length).join())) {
       throw new Error(`sheet "${name}" มีหัวคอลัมน์ไม่ตรงกับระบบ — เปลี่ยนชื่อ sheet เดิมก่อนแล้วรันใหม่`);
     }
     sheet.getRange(1, 1, 1, headers.length).setValues([headers]).setFontWeight('bold').setBackground('#efe9de');
     sheet.getRange(1, 1, sheet.getMaxRows(), headers.length).setNumberFormat('@');
     sheet.setFrozenRows(1);
   });
+
+  // sheet Requests: ช่อง status เป็นรายการให้เลือก
+  const req = ss.getSheetByName('Requests');
+  if (req && SpreadsheetApp.newDataValidation) {
+    req.getRange(2, SCHEMA.Requests.indexOf('status') + 1, req.getMaxRows() - 1, 1)
+      .setDataValidation(SpreadsheetApp.newDataValidation().requireValueInList(REQUEST_STATUSES, true).build());
+  }
 
   const settings = ss.getSheetByName('Settings');
   const keys = settings.getLastRow() > 1 ? settings.getRange(2, 1, settings.getLastRow() - 1, 1).getValues().map((r) => String(r[0])) : [];
@@ -80,17 +89,23 @@ function testConnection() {
     lines.push('✅ ขอ token จาก Microsoft Entra ID สำเร็จ');
   }
   const source = describeSource_();
-  lines.push(`✅ เปิดโฟลเดอร์ ${sourceLabel_(kind)} ได้: "${source.name}"`);
+  if (kind === 'list') lines.push(`✅ อ่านไฟล์รายการ "${source.listName}" ได้ · โฟลเดอร์ OneDrive: "${source.name}"`);
+  else lines.push(`✅ เปิดโฟลเดอร์ ${sourceLabel_(kind)} ได้: "${source.name}"`);
   const items = listSource_();
   const exts = getSettings_().fileExtensions;
-  const supported = items.filter((f) => exts.includes(f.ext)).length;
-  lines.push(`พบ ${items.length} ไฟล์ (อ่านเนื้อหาได้ ${supported} ไฟล์)${items.length > 15 ? ' — แสดง 15 ไฟล์แรก' : ''}:`, '');
+  const supported = items.filter((f) => !f.nameOnly && exts.includes(f.ext)).length;
+  if (kind === 'list' && !items.length) {
+    lines.push('⚠️ ไม่พบไฟล์ใต้โฟลเดอร์นี้ในไฟล์รายการ — ตรวจว่าคอลัมน์ Folder Path มีชื่อโฟลเดอร์ "' + source.name + '"');
+  }
+  lines.push(`พบ ${items.length} ไฟล์ (${kind === 'list' ? 'ค้นจากชื่อไฟล์และโฟลเดอร์' : `อ่านเนื้อหาได้ ${supported} ไฟล์`})` +
+    `${items.length > 15 ? ' — แสดง 15 ไฟล์แรก' : ''}:`, '');
   items.slice(0, 15).forEach((f) => lines.push(`• ${f.path ? f.path + '/' : ''}${f.name}`));
   return lines.join('\n');
 }
 
 function testExtract() {
   requireOwner_();
+  if (!sourceCanExtract_()) throw new Error('แหล่งเอกสารแบบไฟล์รายการค้นได้จากชื่อไฟล์และโฟลเดอร์เท่านั้น ไม่มีการแตกข้อความ');
   const exts = getSettings_().fileExtensions;
   const files = listSource_().filter((f) => exts.includes(f.ext));
   const file = files.find((f) => f.ext === 'pdf') || files[0];

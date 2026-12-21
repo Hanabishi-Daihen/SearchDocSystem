@@ -37,7 +37,7 @@ function indexDocs(g, token) {
 
 test('setup สร้าง sheet, โฟลเดอร์ Drive และ trigger และรันซ้ำได้', () => {
   const g = install();
-  assert.deepStrictEqual(g.ss.getSheets().map((s) => s.getName()).sort(), ['Files', 'Logs', 'SearchLog', 'Settings']);
+  assert.deepStrictEqual(g.ss.getSheets().map((s) => s.getName()).sort(), ['Files', 'Logs', 'Requests', 'SearchLog', 'Settings']);
   for (const k of ['DRIVE_ROOT_ID', 'TEXT_FOLDER_ID', 'INDEX_FOLDER_ID', 'TMP_FOLDER_ID']) assert.ok(g.props.get(k), k);
   g.run('setup()');
   assert.strictEqual(g.triggers.filter((t) => t.fn === 'runScheduled').length, 1);
@@ -184,4 +184,29 @@ test('OneDrive: URL จาก browser ที่ไม่มี listurl และ
   h.props.set('SOURCE', 'supansa@daihen.co.th:/Documents/Order Spec Control');
   assert.match(h.run('testConnection()'), /เปิดโฟลเดอร์ OneDrive ได้/);
   assert.match(h.onedrive.requests.join('\n'), /root:\/Order%20Spec%20Control\?/, 'ตัด Documents/ ออกแล้วลองใหม่');
+});
+
+test('OneDrive: ลิงก์ /:f:/r/…/onedrive.aspx?id=…&share=… ใช้ path จาก id ไม่ผ่าน /shares', () => {
+  const g = install();
+  g.props.set('SOURCE', 'https://daihenelectric-my.sharepoint.com/:f:/r/personal/supansa_daihen_co_th/_layouts/15/onedrive.aspx?id=%2Fpersonal%2Fsupansa%5Fdaihen%5Fco%5Fth%2FDocuments%2FOrder%20Spec%20Control&share=cgrcABC%2Dxyz');
+  assert.match(g.run('testConnection()'), /เปิดโฟลเดอร์ OneDrive ได้/);
+  const reqs = g.onedrive.requests.join('\n');
+  assert.match(reqs, /\/drives\/DRIVE\/root:\/Order%20Spec%20Control\?/);
+  assert.doesNotMatch(reqs, /\/shares\//);
+});
+
+test('หน้าเว็บ: getAppInfo ส่งลิงก์โฟลเดอร์ต้นทางและชื่อเว็บ · โฟลเดอร์ที่ขึ้นต้นด้วย _ ไม่อยู่ใน index', () => {
+  const g = install();
+  g.onedrive.add({ id: 'HID', name: '_DocPortal', folder: true });
+  g.onedrive.add({ id: 'H1', name: 'portal config.pdf', parent: 'HID', content: 'ลับ' });
+  g.run('syncNow()');
+  const info = g.run('getAppInfo()');
+  assert.strictEqual(info.sourceKind, 'onedrive');
+  assert.strictEqual(info.rootUrl, 'https://onedrive/ROOT');
+  assert.strictEqual(info.title, 'SearchDocSystem');
+  assert.ok(info.sourceName);
+  const { docs } = indexDocs(g);
+  assert.ok(!docs.H1, 'ไฟล์ใน _DocPortal ต้องไม่อยู่ใน index');
+  assert.ok(docs.P1, 'ไฟล์ปกติยังอยู่');
+  assert.strictEqual(byId(g).H1.path, '_DocPortal', 'ยังเก็บในชีต Files ตามปกติ');
 });

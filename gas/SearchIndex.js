@@ -15,7 +15,9 @@ function rebuildSearchIndex_(files) {
   const oldTexts = loadIndexTexts_(oldManifest);
   let reads = 0;
 
-  const docs = files.filter((f) => f.status !== STATUS.DELETED)
+  const hidden = getSettings_().hiddenFolderPrefix;
+  const isHidden = (path) => !!hidden && String(path || '').split('/').some((seg) => seg.indexOf(hidden) === 0);
+  const docs = files.filter((f) => f.status !== STATUS.DELETED && !isHidden(f.path))
     .sort((a, b) => b.modified_at.localeCompare(a.modified_at))
     .map((f) => {
       let text = '';

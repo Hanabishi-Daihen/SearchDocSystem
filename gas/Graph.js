@@ -75,16 +75,18 @@ function graphJson_(pathOrUrl) {
 /**
  * แปลงค่า SOURCE เป็นโฟลเดอร์ใน OneDrive รองรับ 3 แบบ
  *   1) ลิงก์แชร์ OneDrive/SharePoint  https://x-my.sharepoint.com/:f:/g/personal/...
- *   2) URL จากแถบที่อยู่ของ browser ตอนเปิดโฟลเดอร์ (มี id=/personal/.../Documents/โฟลเดอร์)
+ *   2) URL จากแถบที่อยู่ของ browser ตอนเปิดโฟลเดอร์ หรือลิงก์ /:f:/r/…/onedrive.aspx (มี id=/personal/.../Documents/โฟลเดอร์)
  *   3) "อีเมลเจ้าของ:/path/โฟลเดอร์" เช่น user@daihen.co.th:/QA — path นับจาก "My files" (ไม่ต้องใส่ Documents)
  */
 function resolveSource_(input) {
   input = String(input || '').trim();
   if (!input) throw new Error('ยังไม่ได้ตั้งค่าโฟลเดอร์ OneDrive (เมนู 2. ตั้งค่า)');
   let item;
-  const browse = /^https?:\/\//i.test(input) && !/\/:[a-z]:\//i.test(input) && input.match(/[?&]id=([^&#]+)/);
-  if (browse) {
-    item = resolveBrowserUrl_(input, decodeURIComponent(browse[1].replace(/\+/g, ' ')));
+  // URL ที่มี id=/personal/.../Documents/โฟลเดอร์ (รวมถึงลิงก์ /:f:/r/.../onedrive.aspx?id=…&share=…) ใช้ path ตรง ๆ
+  const idParam = /^https?:\/\//i.test(input) && input.match(/[?&]id=([^&#]+)/);
+  const idPath = idParam ? decodeURIComponent(idParam[1].replace(/\+/g, ' ')) : '';
+  if (idPath.charAt(0) === '/') {
+    item = resolveBrowserUrl_(input, idPath);
   } else if (/^https?:\/\//i.test(input)) {
     const encoded = 'u!' + Utilities.base64EncodeWebSafe(input, Utilities.Charset.UTF_8).replace(/=+$/, '');
     item = graphJson_(`/shares/${encoded}/driveItem?$select=${ITEM_SELECT}`);
@@ -105,7 +107,7 @@ function resolveSource_(input) {
     }
   }
   if (!item.folder) throw new Error(`"${item.name}" ไม่ใช่โฟลเดอร์`);
-  return { driveId: item.parentReference && item.parentReference.driveId, itemId: item.id, name: item.name };
+  return { driveId: item.parentReference && item.parentReference.driveId, itemId: item.id, name: item.name, webUrl: item.webUrl || '' };
 }
 
 /**
@@ -147,13 +149,16 @@ function encodePath_(path) {
 function getSource_() {
   const p = props_();
   const input = (p.getProperty('SOURCE') || '').trim();
-  if (p.getProperty('SOURCE_RESOLVED_FROM') === input && p.getProperty('SOURCE_ITEM_ID')) {
-    return { driveId: p.getProperty('SOURCE_DRIVE_ID'), itemId: p.getProperty('SOURCE_ITEM_ID'), name: p.getProperty('SOURCE_NAME') };
+  // SOURCE_WEB_URL เพิ่มทีหลัง — ค่าที่ resolve ไว้ก่อนหน้าไม่มี จึง resolve ใหม่หนึ่งครั้ง
+  if (p.getProperty('SOURCE_RESOLVED_FROM') === input && p.getProperty('SOURCE_ITEM_ID') && p.getProperty('SOURCE_WEB_URL') !== null) {
+    return { driveId: p.getProperty('SOURCE_DRIVE_ID'), itemId: p.getProperty('SOURCE_ITEM_ID'), name: p.getProperty('SOURCE_NAME'),
+      webUrl: p.getProperty('SOURCE_WEB_URL') };
   }
   const s = resolveSource_(input);
   p.setProperty('SOURCE_DRIVE_ID', s.driveId);
   p.setProperty('SOURCE_ITEM_ID', s.itemId);
   p.setProperty('SOURCE_NAME', s.name);
+  p.setProperty('SOURCE_WEB_URL', s.webUrl); // ใช้สร้างลิงก์เปิด/ดาวน์โหลดไฟล์ในหน้าเว็บ
   p.setProperty('SOURCE_RESOLVED_FROM', input);
   return s;
 }

@@ -9,9 +9,20 @@ function getAppInfo() {
   const manifest = getIndexManifest_();
   let lastSync = {};
   try { lastSync = JSON.parse(props_().getProperty('LAST_SYNC') || '{}'); } catch (e) { /* ยังไม่เคย sync */ }
+  const kind = getSourceKind_();
+  let settings = { siteTitle: APP_NAME };
+  try { settings = getSettings_(); } catch (e) { /* ยังไม่ได้ติดตั้ง Sheet — ใช้ค่าเริ่มต้น */ }
   return {
     name: APP_NAME,
-    source: sourceLabel_(getSourceKind_()),
+    title: settings.siteTitle,
+    webAppUrl: webAppUrl_(),
+    shareLink: kind !== 'gdrive' ? shareLink_(settings.shareLink) : '', // เปิดก่อนไฟล์แรก = ได้สิทธิ์ดูทั้งโฟลเดอร์โดยไม่ต้อง login
+    admins: requestAdminChoices_(), // ชื่อ Admin ให้ผู้ขอเลือกในฟอร์มขอแบบ
+    source: sourceLabel_(kind),
+    sourceKind: kind,
+    sourceName: props_().getProperty('SOURCE_NAME') || '',
+    // ลิงก์โฟลเดอร์ต้นทางใน OneDrive — หน้าเว็บใช้สร้างลิงก์เปิดดู/ดาวน์โหลด/ไปที่โฟลเดอร์ (ระบบอ่านอย่างเดียว)
+    rootUrl: kind !== 'gdrive' ? props_().getProperty('SOURCE_WEB_URL') || '' : '',
     needCode: !!props_().getProperty('SITE_PASSWORD'),
     indexVersion: manifest.version || '',
     count: manifest.count || 0,
@@ -77,4 +88,18 @@ function logSearch(token, query, results) {
   if (!q) return;
   const sheet = getSpreadsheet_().getSheetByName('SearchLog');
   if (sheet) appendRows_(sheet, [[nowIso_(), q, String(Number(results) || 0)]], 5000);
+}
+
+/** ลิงก์ของเว็บแอป (/exec) สำหรับปุ่ม "คัดลอกลิงก์" — ว่างถ้ายังไม่ได้ Deploy */
+function webAppUrl_() {
+  try { return ScriptApp.getService().getUrl() || ''; } catch (e) { return ''; }
+}
+
+/** ลิงก์แชร์ของโฟลเดอร์ OneDrive: ค่าใน Settings หรือช่องแหล่งเอกสารถ้าเป็นลิงก์แชร์ — เฉพาะ https://*.sharepoint.com */
+function shareLink_(fromSettings) {
+  const ok = (u) => /^https:\/\/[a-z0-9-]+(-my)?\.sharepoint\.com\//i.test(u);
+  const set = String(fromSettings || '').trim();
+  if (set) return ok(set) ? set : '';
+  const src = String(props_().getProperty('SOURCE') || '').trim();
+  return ok(src) && (/[?&]share=/.test(src) || /\/:[a-z]:\//i.test(src)) ? src : '';
 }

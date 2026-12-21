@@ -13,7 +13,8 @@ function onOpen() {
     .addItem('ลองแตกข้อความไฟล์ที่ล้มเหลวใหม่', 'menuRetryFailed')
     .addSubMenu(ui.createMenu('ทดสอบ')
       .addItem('เชื่อมต่อแหล่งเอกสาร', 'menuTestConnection')
-      .addItem('แตกข้อความ (OCR) ไฟล์แรก', 'menuTestExtract'))
+      .addItem('แตกข้อความ (OCR) ไฟล์แรก', 'menuTestExtract')
+      .addItem('ส่งอีเมลถึง Admin', 'menuTestEmail'))
     .addToUi();
 }
 
@@ -30,6 +31,7 @@ function runMenu_(title, fn) {
 function menuInstall() { runMenu_('ติดตั้งระบบ', () => setup()); }
 function menuTestConnection() { runMenu_('ทดสอบเชื่อมต่อแหล่งเอกสาร', () => testConnection()); }
 function menuTestExtract() { runMenu_('ทดสอบแตกข้อความ', () => testExtract()); }
+function menuTestEmail() { runMenu_('ทดสอบส่งอีเมลถึง Admin', () => testAdminEmail()); }
 
 function menuSync() {
   runMenu_('Sync', () => {
@@ -66,6 +68,7 @@ function menuOpenWebApp() {
 
 const CONFIG_FIELDS = [
   { key: 'SOURCE', label: 'แหล่งเอกสาร: ลิงก์โฟลเดอร์ Google Drive (หรือลิงก์ OneDrive)', secret: false },
+  { key: 'FILE_LIST', label: 'OneDrive แบบไม่มี App จาก IT — ลิงก์ไฟล์รายการ Excel (OneDrive แบบ Anyone with the link หรือ Google Drive)', secret: false },
   { key: 'SITE_PASSWORD', label: 'รหัสเข้าหน้าเว็บค้นหา (ไม่บังคับ)', secret: true },
   { key: 'TENANT_ID', label: 'OneDrive เท่านั้น — Directory (tenant) ID', secret: false },
   { key: 'CLIENT_ID', label: 'OneDrive เท่านั้น — Application (client) ID', secret: false },
@@ -94,7 +97,8 @@ function menuSettings() {
         button { height: 36px; padding: 0 18px; border: 0; border-radius: 8px; background: #cc785c; color: #fff; font-size: 14px; cursor: pointer; }
         #msg { margin-left: 10px; font-size: 13px; }
       </style>
-      <p>ใช้โฟลเดอร์ Google Drive ไม่ต้องกรอก 3 ช่องล่าง · ช่องรหัสที่เว้นว่างจะใช้ค่าเดิม · พิมพ์ - เพื่อลบค่า</p>
+      <p>Google Drive: กรอกแค่ช่องแรก · OneDrive + ไฟล์รายการ: กรอกช่องแรก (ลิงก์โฟลเดอร์ OneDrive) และช่องที่ 2 ไม่ต้องกรอก 3 ช่องล่าง ·
+        ช่องรหัสที่เว้นว่างจะใช้ค่าเดิม · พิมพ์ - เพื่อลบค่า</p>
       <form id="f">${fields}<button type="submit">บันทึก</button><span id="msg"></span></form>
       <script>
         document.getElementById('f').onsubmit = (e) => {
@@ -106,7 +110,7 @@ function menuSettings() {
             .withFailureHandler((err) => { document.getElementById('msg').textContent = err.message; })
             .saveSettingsFromDialog(data);
         };
-      </script>`).setWidth(440).setHeight(470);
+      </script>`).setWidth(440).setHeight(560);
     SpreadsheetApp.getUi().showModalDialog(html, 'ตั้งค่า SearchDocSystem');
     return '';
   });

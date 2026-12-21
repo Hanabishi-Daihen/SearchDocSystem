@@ -48,6 +48,8 @@ class FakeRange {
     return this;
   }
   setNumberFormat() { return this; }
+  setValue(v) { this.sheet.set(this.row, this.col, v); return this; }
+  setDataValidation(v) { this.sheet.validation = v; return this; }
   setFontWeight() { return this; }
   setBackground() { return this; }
 }
@@ -71,6 +73,7 @@ class FakeSheet {
   setFrozenRows() {}
   setColumnWidth() {}
   deleteRows(start, n) { this.data.splice(start - 1, n); }
+  appendRow(values) { const r = this.getLastRow() + 1; values.forEach((v, i) => this.set(r, i + 1, v)); return this; }
 }
 
 class FakeSpreadsheet {
@@ -113,8 +116,12 @@ class FakeOneDrive {
     }
     return j;
   }
-  handle(url) {
+  handle(url, opts) {
     let m;
+    if (this.publicLinks) { // ลิงก์แชร์ OneDrive / หน้าเว็บที่ไม่ใช่ Graph (จำลอง redirect + cookie)
+      const hit = Object.keys(this.publicLinks).find((k) => url.startsWith(k));
+      if (hit) { this.publicRequests = (this.publicRequests || []).concat(url); return this.publicLinks[hit](url, opts || {}); }
+    }
     if (url.includes('login.microsoftonline.com')) return { code: 200, body: { access_token: 'tok', expires_in: 3600 } };
     this.requests.push(url);
     const notFound = { code: 404, body: { error: { message: 'itemNotFound' } } };
@@ -194,10 +201,15 @@ function createGas({ source = 'src' } = {}) {
   const cache = new Map();
   const driveFiles = new Map();
   const converted = new Map(); // ไฟล์ Google ชั่วคราวที่แปลงแล้ว → ข้อความ
+  const listSheets = new Map(); // ไฟล์รายการ (xlsx / Google Sheet) ใน Drive: id → { name, mimeType, values }
+  const listCopies = new Map(); // xlsx ที่แปลงเป็น Google Sheet ชั่วคราว
+  const listSheetOf = (values) => ({ getSheets: () => [{ getDataRange: () => ({ getValues: () => values }) }] });
   const convertCalls = [];
   const fakeConvertedSheet = (text) => ({ getSheets: () => [{ getDataRange: () => ({ getDisplayValues: () =>
     text.split('\n').map((l) => l.split(',')) }) }] });
   const triggers = [];
+  const mails = [];
+  const mailError = { message: '' }; // ตั้งข้อความเพื่อจำลอง MailApp ล้มเหลว
   const onedrive = new FakeOneDrive();
   const gdrive = new FakeGDrive();
   const nativeText = (id) => { const it = gdrive.items.get(id); return it && gdrive.isNative(it) ? it.content : null; };
@@ -235,9 +247,16 @@ function createGas({ source = 'src' } = {}) {
   const ctx = {
     console: { log() {}, warn() {}, error: console.error },
     SpreadsheetApp: {
-      openById: (id) => (converted.has(id) ? fakeConvertedSheet(converted.get(id))
+      openById: (id) => (listCopies.has(id) ? listSheetOf(listCopies.get(id))
+        : listSheets.has(id) ? listSheetOf(listSheets.get(id).values)
+        : converted.has(id) ? fakeConvertedSheet(converted.get(id))
         : nativeText(id) !== null ? fakeConvertedSheet(nativeText(id)) : ss),
       getActiveSpreadsheet: () => ss,
+      newDataValidation: () => { const v = { list: null }; const b = { requireValueInList: (l) => { v.list = l; return b; }, build: () => v }; return b; },
+    },
+    MailApp: {
+      sendEmail: (m) => { if (mailError.message) throw new Error(mailError.message); mails.push(m); },
+      getRemainingDailyQuota: () => { if (mailError.message) throw new Error(mailError.message); return 97; },
     },
     SlidesApp: { openById: (id) => ({ getSlides: () => [{ getShapes: () => [
       { getText: () => ({ asString: () => (converted.has(id) ? converted.get(id) : nativeText(id)) }) }, { getText: () => { throw new Error('no text'); } }] }] }) },
@@ -249,10 +268,10 @@ function createGas({ source = 'src' } = {}) {
     CacheService: { getScriptCache: () => ({
       get: (k) => (cache.has(k) ? cache.get(k) : null), put: (k, v) => cache.set(k, v), remove: (k) => cache.delete(k),
     }) },
-    LockService: { getScriptLock: () => ({ tryLock: () => true, releaseLock() {} }) },
+    LockService: { getScriptLock: () => ({ tryLock: () => true, waitLock() {}, releaseLock() {} }) },
     Session: { getActiveUser: () => ({ getEmail: () => 'me@x' }), getEffectiveUser: () => ({ getEmail: () => 'me@x' }) },
     ScriptApp: {
-      getService: () => ({ getUrl: () => '' }),
+      getService: () => ({ getUrl: () => 'https://script.google.com/macros/s/APP/exec' }),
       getProjectTriggers: () => triggers.slice(),
       deleteTrigger: (t) => triggers.splice(triggers.indexOf(t), 1),
       newTrigger: (fn) => ({ timeBased: () => ({ everyMinutes: (m) => ({ create: () => {
@@ -263,17 +282,19 @@ function createGas({ source = 'src' } = {}) {
     },
     Utilities: {
       getUuid: () => crypto.randomUUID(),
+      formatDate: (d, tz, f) => { const p = new Date(d.getTime() + 7 * 3600e3).toISOString(); return f === 'yyMMdd' ? p.slice(2, 4) + p.slice(5, 7) + p.slice(8, 10) : p; },
       sleep() {},
       Charset: { UTF_8: 'utf8' },
       base64Encode: (b) => Buffer.from(b).toString('base64'),
-      base64EncodeWebSafe: (s) => Buffer.from(s, 'utf8').toString('base64').replace(/\+/g, '-').replace(/\//g, '_'),
+      base64EncodeWebSafe: (s) => (typeof s === 'string' ? Buffer.from(s, 'utf8') : Buffer.from(s.map((b) => b & 255))).toString('base64').replace(/\+/g, '-').replace(/\//g, '_'),
+      computeHmacSha256Signature: (v, k) => [...crypto.createHmac('sha256', k).update(v).digest()].map((b) => (b > 127 ? b - 256 : b)),
       newBlob: (data, type, name) => new FakeBlob(Buffer.from(data), type, name),
       gzip: (blob, name) => new FakeBlob(zlib.gzipSync(blob.getBytes()), 'application/x-gzip', name),
       ungzip: (blob) => new FakeBlob(zlib.gunzipSync(blob.getBytes())),
     },
     UrlFetchApp: {
       fetch: (url, opts = {}) => {
-        const r = onedrive.handle(url);
+        const r = onedrive.handle(url, opts);
         if (r.code === 302 && opts.followRedirects !== false) return ctx.UrlFetchApp.fetch(r.headers.Location);
         const body = r.raw !== undefined ? r.raw : JSON.stringify(r.body || {});
         return {
@@ -303,15 +324,28 @@ function createGas({ source = 'src' } = {}) {
     Drive: { Files: {
       create: (meta, blob, opts) => {
         const content = blob.getDataAsString();
+        if (content.startsWith('LISTJSON:')) { // ไฟล์รายการ xlsx จำลอง (แถวเป็น JSON) → Google Sheet ชั่วคราว
+          const nid = 'C' + (++idSeq);
+          listCopies.set(nid, JSON.parse(content.slice(9)));
+          return { id: nid };
+        }
         if (content.startsWith('FAIL')) throw new Error('conversion failed');
         const id = 'G' + (++idSeq);
         converted.set(id, (opts && opts.ocrLanguage ? `OCR(${opts.ocrLanguage}) ` : '') + content);
         convertCalls.push({ mimeType: meta.mimeType, opts });
         return { id };
       },
-      remove: (id) => { converted.delete(id); },
+      remove: (id) => { converted.delete(id); listCopies.delete(id); },
       list: (opts) => gdrive.list(opts),
+      copy: (meta, id) => {
+        const src = listSheets.get(id);
+        if (!src) throw new Error('File not found: ' + id);
+        const nid = 'C' + (++idSeq);
+        listCopies.set(nid, src.values);
+        return { id: nid, name: meta.name, mimeType: meta.mimeType };
+      },
       get: (id) => {
+        if (listSheets.has(id)) { const l = listSheets.get(id); return { id, name: l.name, mimeType: l.mimeType }; }
         const it = gdrive.items.get(id);
         if (!it) throw new Error('File not found: ' + id);
         return gdrive.toJson(it);
@@ -319,8 +353,10 @@ function createGas({ source = 'src' } = {}) {
     } },
     DocumentApp: { openById: (id) => ({ getBody: () => ({ getText: () => (converted.has(id) ? converted.get(id) : nativeText(id)) }) }) },
     MimeType: { GOOGLE_DOCS: 'application/vnd.google-apps.document', PDF: 'application/pdf', PLAIN_TEXT: 'text/plain' },
-    HtmlService: { createHtmlOutputFromFile: (n) => {
-      const o = { file: n, setTitle: () => o, addMetaTag: () => o };
+    HtmlService: { XFrameOptionsMode: { ALLOWALL: 'ALLOWALL', DEFAULT: 'DEFAULT' },
+      createHtmlOutput: (html) => { const o = { html, setTitle: (t) => { o.title = t; return o; }, addMetaTag: () => o }; return o; },
+      createHtmlOutputFromFile: (n) => {
+      const o = { file: n, setTitle: (t) => { o.title = t; return o; }, addMetaTag: () => o, setXFrameOptionsMode: (m) => { o.xframe = m; return o; } };
       return o;
     } },
   };
@@ -335,7 +371,7 @@ function createGas({ source = 'src' } = {}) {
   }
   // ล้าง cache ค่าตั้งค่าระหว่างการเรียกแต่ละครั้ง (GAS จริงเริ่มใหม่ทุก execution)
   const run = (code) => vm.runInContext(`settingsCache_ = null; ${code}`, ctx);
-  return { ctx, ss, props, onedrive, gdrive, triggers, driveFiles, run, convertCalls, cache };
+  return { ctx, ss, props, onedrive, gdrive, triggers, driveFiles, run, convertCalls, cache, listSheets, listCopies, mails, mailError };
 }
 
 module.exports = { createGas, FakeBlob };
